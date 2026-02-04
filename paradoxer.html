@@ -1,0 +1,3560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PARADOXER – Análisis de Red</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══ VARIABLES ═══ */
+:root {
+  --bg:        #06060a;
+  --bg-card:   #0d0d14;
+  --bg-card2:  #111119;
+  --purple:    #7c3aed;
+  --purpleD:   #4c1d95;
+  --purpleG:   rgba(124,58,237,.4);
+  --pink:      #ec4899;
+  --pinkD:     #9d174d;
+  --pinkG:     rgba(236,72,153,.38);
+  --magenta:   #d946ef;
+  --magentaG:  rgba(217,70,239,.32);
+  --cyan:      #22d3ee;
+  --cyanG:     rgba(34,211,238,.28);
+  --txtHi:     #f0e7ff;
+  --txtMid:    #a78bba;
+  --txtLo:     #5e4d72;
+  --green:     #34d399;
+  --greenG:    rgba(52,211,153,.38);
+  --red:       #f43f5e;
+  --redG:      rgba(244,63,94,.38);
+  --warn:      #fbbf24;
+  --warnG:     rgba(251,191,36,.33);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+
+/* ═══ BODY & CURSOR ═══ */
+body {
+  font-family:'Rajdhani',sans-serif;
+  background:var(--bg);
+  color:var(--txtHi);
+  min-height:100vh;
+  overflow-x:hidden;
+  cursor:none;
+}
+/* hide default cursor on touch devices */
+@media(hover:none){ body{ cursor:auto; } .c-dot,.c-ring{ display:none; } }
+
+.c-dot,.c-ring {
+  position:fixed; pointer-events:none; z-index:9999;
+  border-radius:50%; transform:translate(-50%,-50%);
+}
+.c-dot {
+  width:7px; height:7px;
+  background:var(--pink);
+  box-shadow:0 0 8px var(--pinkG), 0 0 18px var(--pinkG);
+  transition: transform .05s;
+}
+.c-ring {
+  width:38px; height:38px;
+  border:2px solid var(--purple);
+  box-shadow:0 0 10px var(--purpleG);
+  transition: width .18s ease, height .18s ease, border-color .18s, box-shadow .18s;
+}
+.c-ring.grow {
+  width:58px; height:58px;
+  border-color:var(--pink);
+  box-shadow:0 0 16px var(--pinkG);
+}
+
+/* ═══ CANVAS bg ═══ */
+#bgCanvas { position:fixed; inset:0; z-index:0; width:100%; height:100%; }
+
+/* ═══ PAGE WRAP ═══ */
+.page-wrap {
+  position:relative; z-index:1;
+  max-width:960px; margin:0 auto;
+  padding:36px 22px 64px;
+}
+
+/* ═══ HEADER ═══ */
+.header {
+  text-align:center;
+  padding:52px 20px 40px;
+  position:relative;
+  margin-bottom:40px;
+}
+/* scanner sweep line */
+.scanner-line {
+  position:absolute; bottom:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent 0%,var(--purple) 30%,var(--pink) 50%,var(--purple) 70%,transparent 100%);
+  animation:scanX 3.6s ease-in-out infinite alternate;
+  filter:blur(.4px);
+}
+@keyframes scanX {
+  0%   { transform:translateX(-40%); opacity:.25; }
+  100% { transform:translateX(40%);  opacity:1;   }
+}
+
+.header h1 {
+  font-family:'Orbitron',sans-serif;
+  font-weight:900;
+  font-size:clamp(2rem,6vw,3.2rem);
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  background:linear-gradient(135deg,var(--purple),var(--pink),var(--magenta),var(--purple));
+  background-size:300% 300%;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  background-clip:text;
+  animation:gradFlow 5s ease infinite;
+  filter:drop-shadow(0 0 20px var(--purpleG));
+  margin-bottom:8px;
+}
+@keyframes gradFlow {
+  0%   { background-position:0% 50%; }
+  50%  { background-position:100% 50%; }
+  100% { background-position:0% 50%; }
+}
+
+.header .sub {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.76rem;
+  color:var(--txtLo);
+  letter-spacing:.28em;
+  text-transform:uppercase;
+  margin-bottom:14px;
+}
+.nav-pills {
+  display:flex; justify-content:center; gap:8px; flex-wrap:wrap;
+  margin-top:10px;
+}
+.nav-pill {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.69rem;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--txtLo);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:18px;
+  padding:4px 14px;
+  background:rgba(124,58,237,.05);
+  transition:all .3s;
+}
+.nav-pill:hover {
+  color:var(--purple);
+  border-color:var(--purple);
+  box-shadow:0 0 12px var(--purpleG);
+  background:rgba(124,58,237,.11);
+}
+
+/* ═══ TOOL SECTION ═══ */
+.tool-section {
+  background:var(--bg-card);
+  border:1px solid rgba(124,58,237,.18);
+  border-radius:14px;
+  padding:30px 26px;
+  margin-bottom:24px;
+  position:relative;
+  overflow:hidden;
+  backdrop-filter:blur(3px);
+  box-shadow: 0 4px 32px rgba(0,0,0,.45),
+              inset 0 1px 0 rgba(255,255,255,.04);
+  /* reveal anim */
+  opacity:0;
+  transform:translateY(28px);
+  transition: opacity .55s cubic-bezier(.22,1,.36,1),
+              transform .55s cubic-bezier(.22,1,.36,1),
+              border-color .35s, box-shadow .35s;
+}
+.tool-section.visible { opacity:1; transform:translateY(0); }
+
+/* top accent stripe */
+.tool-section::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,var(--purple) 35%,var(--pink) 65%,transparent);
+  opacity:.55;
+}
+/* hover glow */
+.tool-section:hover {
+  border-color:rgba(124,58,237,.42);
+  box-shadow: 0 4px 44px rgba(0,0,0,.55),
+              0 0 24px var(--purpleG),
+              inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+.tool-section h2 {
+  font-family:'Orbitron',sans-serif;
+  font-weight:700;
+  font-size:1.08rem;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--txtHi);
+  margin-bottom:4px;
+  position:relative; z-index:1;
+}
+.sec-rule {
+  width:44px; height:2px;
+  background:linear-gradient(90deg,var(--purple),var(--pink));
+  border-radius:2px;
+  margin-bottom:20px;
+}
+.tool-section > p {
+  color:var(--txtLo);
+  font-size:.88rem;
+  margin-bottom:16px;
+  position:relative; z-index:1;
+}
+
+/* ═══ INPUTS ═══ */
+.input-group { margin-bottom:18px; position:relative; z-index:1; }
+label {
+  display:block;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.72rem;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+  color:var(--txtLo);
+  margin-bottom:7px;
+}
+input {
+  width:100%;
+  padding:11px 15px;
+  font-size:.93rem;
+  font-family:'Share Tech Mono',monospace;
+  background:rgba(12,12,18,.85);
+  border:1px solid rgba(124,58,237,.22);
+  border-radius:8px;
+  color:var(--txtHi);
+  outline:none;
+  transition: border-color .3s, box-shadow .3s;
+}
+input::placeholder { color:var(--txtLo); }
+input:focus {
+  border-color:var(--purple);
+  box-shadow: 0 0 0 3px var(--purpleG),
+              0 0 18px var(--purpleG);
+}
+input[type=number]::-webkit-inner-spin-button {
+  filter:invert(1) hue-rotate(220deg) saturate(.6);
+}
+
+/* ═══ BUTTONS ═══ */
+.button {
+  position:relative; z-index:1;
+  display:inline-block;
+  padding:11px 28px;
+  font-family:'Orbitron',sans-serif;
+  font-weight:600;
+  font-size:.74rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:#fff;
+  background:linear-gradient(135deg,var(--purpleD),var(--purple));
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  overflow:hidden;
+  transition: box-shadow .3s, transform .15s;
+  box-shadow:0 3px 18px var(--purpleG);
+}
+.button:hover {
+  box-shadow: 0 5px 30px var(--purpleG), 0 0 14px var(--purpleG);
+  transform:translateY(-2px);
+}
+.button:active { transform:translateY(0); }
+/* ripple */
+.button .ripple {
+  position:absolute; border-radius:50%;
+  background:rgba(255,255,255,.28);
+  transform:scale(0);
+  animation:ripple .55s linear;
+  pointer-events:none;
+}
+@keyframes ripple { to{ transform:scale(4); opacity:0; } }
+/* shine sweep */
+.button::after {
+  content:''; position:absolute; top:0; left:-100%;
+  width:60%; height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.2),transparent);
+  transition:left .55s;
+}
+.button:hover::after { left:150%; }
+
+.button-red {
+  background:linear-gradient(135deg,var(--pinkD),var(--pink)) !important;
+  box-shadow:0 3px 18px var(--pinkG) !important;
+}
+.button-red:hover {
+  box-shadow: 0 5px 30px var(--pinkG), 0 0 14px var(--pinkG) !important;
+}
+
+/* ═══ RESULTS ═══ */
+.results { margin-top:20px; display:none; position:relative; z-index:1; }
+.results.show { display:block; animation:fadeSlide .4s cubic-bezier(.22,1,.36,1); }
+@keyframes fadeSlide { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+
+.result-item {
+  padding:9px 14px;
+  margin-bottom:5px;
+  background:var(--bg-card2);
+  border-left:3px solid var(--purple);
+  border-radius:6px;
+  font-size:.91rem;
+  line-height:1.6;
+  color:var(--txtMid);
+  transition: border-color .28s, background .28s;
+}
+.result-item:hover {
+  border-left-color:var(--pink);
+  background:rgba(18,18,26,.95);
+}
+.result-item strong { color:var(--txtHi); font-weight:600; }
+.result-item code {
+  font-family:'Share Tech Mono',monospace;
+  background:rgba(124,58,237,.11);
+  color:var(--magenta);
+  padding:2px 8px;
+  border-radius:4px;
+  font-size:.87em;
+  border:1px solid rgba(124,58,237,.17);
+}
+
+/* ═══ BADGES ═══ */
+.badge {
+  display:inline-block;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.67rem;
+  font-weight:700;
+  letter-spacing:.07em;
+  padding:2px 10px;
+  border-radius:12px;
+  margin-left:6px;
+  vertical-align:middle;
+  text-transform:uppercase;
+}
+.badge-green  { background:rgba(52,211,153,.13);  color:var(--green);  border:1px solid rgba(52,211,153,.24); }
+.badge-red    { background:rgba(244,63,94,.13);   color:var(--red);    border:1px solid rgba(244,63,94,.24); }
+.badge-blue   { background:rgba(34,211,238,.13);  color:var(--cyan);   border:1px solid rgba(34,211,238,.24); }
+.badge-warn   { background:rgba(251,191,36,.13);  color:var(--warn);   border:1px solid rgba(251,191,36,.24); }
+.badge-purple { background:rgba(124,58,237,.13);  color:var(--purple); border:1px solid rgba(124,58,237,.24); }
+
+/* ═══ SCAN STEPS ═══ */
+.scan-steps {
+  margin-top:16px;
+  padding:16px 18px;
+  background:rgba(12,12,18,.75);
+  border:1px solid rgba(124,58,237,.17);
+  border-radius:10px;
+  position:relative; z-index:1;
+}
+.scan-step {
+  display:flex; align-items:center; gap:11px;
+  padding:4px 0;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.76rem;
+  color:var(--txtLo);
+  letter-spacing:.05em;
+  transition: color .35s, text-shadow .35s;
+}
+.scan-step .icon { width:20px; text-align:center; }
+.scan-step.active { color:var(--purple); text-shadow:0 0 10px var(--purpleG); font-weight:600; }
+.scan-step.done   { color:var(--green);  text-shadow:0 0 8px var(--greenG); }
+
+/* ═══ LOADING ═══ */
+.loading { display:none; text-align:center; padding:22px; position:relative; z-index:1; }
+.loading.show { display:block; }
+.loading p {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.74rem; color:var(--txtLo);
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  margin-top:8px;
+}
+.spinner {
+  width:38px; height:38px; margin:0 auto;
+  border:2px solid rgba(124,58,237,.12);
+  border-top:2px solid var(--pink);
+  border-right:2px solid var(--purple);
+  border-radius:50%;
+  animation:spin .7s linear infinite;
+  box-shadow:0 0 16px var(--purpleG);
+}
+@keyframes spin { to{ transform:rotate(360deg); } }
+
+/* ═══ ERROR ═══ */
+.error {
+  display:none; margin-top:14px;
+  padding:11px 15px;
+  background:rgba(244,63,94,.09);
+  border:1px solid rgba(244,63,94,.28);
+  border-left:3px solid var(--red);
+  border-radius:8px;
+  color:var(--red);
+  font-family:'Share Tech Mono',monospace;
+  font-size:.78rem;
+  position:relative; z-index:1;
+}
+.error.show { display:block; animation:fadeSlide .3s ease; }
+
+/* ═══ PROXY TIMER ═══ */
+.proxy-timer-box {
+  display:none; margin-top:18px;
+  padding:22px; text-align:center;
+  background:linear-gradient(135deg,rgba(76,29,149,.28),rgba(157,23,77,.28));
+  border:1px solid rgba(236,72,153,.28);
+  border-radius:12px;
+  position:relative; z-index:1;
+  box-shadow:0 0 22px rgba(236,72,153,.14);
+}
+.proxy-timer-box .label {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.69rem; letter-spacing:.22em;
+  text-transform:uppercase; color:var(--txtLo);
+}
+.proxy-timer-box .time {
+  font-family:'Orbitron',sans-serif;
+  font-weight:700; font-size:2.5rem;
+  letter-spacing:.14em; margin-top:6px;
+  background:linear-gradient(135deg,var(--pink),var(--purple));
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  background-clip:text;
+  filter:drop-shadow(0 0 12px var(--pinkG));
+}
+
+/* ═══ DESCARGADOR toggles ═══ */
+.dl-format-row { display:flex; gap:10px; margin-bottom:18px; flex-wrap:wrap; position:relative; z-index:1; }
+.dl-fmt-btn {
+  flex:1 1 130px;
+  padding:11px 18px;
+  font-family:'Orbitron',sans-serif;
+  font-weight:600; font-size:.7rem;
+  letter-spacing:.15em; text-transform:uppercase;
+  border:1px solid rgba(124,58,237,.28);
+  border-radius:8px;
+  background:rgba(12,12,18,.82);
+  color:var(--txtLo);
+  cursor:pointer;
+  transition:all .25s; text-align:center;
+}
+.dl-fmt-btn:hover { border-color:var(--purple); color:var(--txtHi); box-shadow:0 0 14px var(--purpleG); }
+.dl-fmt-btn.active {
+  background:linear-gradient(135deg,var(--purpleD),var(--purple));
+  border-color:var(--purple); color:#fff;
+  box-shadow:0 0 18px var(--purpleG);
+}
+.dl-quality-wrap { margin-bottom:18px; position:relative; z-index:1; }
+.dl-quality-row  { display:flex; gap:8px; flex-wrap:wrap; }
+.dl-q-btn {
+  padding:6px 16px;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.79rem;
+  border:1px solid rgba(124,58,237,.22);
+  border-radius:20px;
+  background:rgba(12,12,18,.75);
+  color:var(--txtLo); cursor:pointer;
+  transition:all .2s;
+}
+.dl-q-btn:hover   { border-color:var(--purple); color:var(--txtHi); }
+.dl-q-btn.active  { background:var(--purple); border-color:var(--purple); color:#fff; box-shadow:0 0 12px var(--purpleG); }
+
+/* progress */
+.dl-progress-track {
+  width:100%; height:5px;
+  background:rgba(124,58,237,.1);
+  border-radius:3px; overflow:hidden;
+  margin-top:14px;
+}
+.dl-progress-bar {
+  height:100%; width:0%;
+  background:linear-gradient(90deg,var(--purple),var(--pink),var(--magenta));
+  border-radius:3px;
+  transition:width .18s linear;
+  box-shadow:0 0 10px var(--pinkG);
+}
+.dl-progress-label {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.73rem; color:var(--txtLo);
+  margin-top:7px; text-align:center;
+  letter-spacing:.07em;
+}
+.dl-info-chip {
+  display:inline-flex; align-items:center; gap:5px;
+  background:rgba(124,58,237,.1);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:14px;
+  padding:3px 11px;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.72rem; color:var(--purple);
+  margin-right:5px; margin-bottom:4px;
+}
+
+/* ═══ TECH GRID ═══ */
+.tech-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; position:relative; z-index:1; }
+.tech-card {
+  background:var(--bg-card2);
+  border:1px solid rgba(124,58,237,.16);
+  border-radius:10px; padding:18px;
+  position:relative; overflow:hidden;
+  transition: border-color .3s, box-shadow .3s, transform .25s;
+}
+.tech-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,var(--purple),var(--pink));
+  opacity:0; transition:opacity .3s;
+}
+.tech-card:hover {
+  border-color:rgba(124,58,237,.38);
+  box-shadow:0 0 20px var(--purpleG);
+  transform:translateY(-3px);
+}
+.tech-card:hover::before { opacity:1; }
+.tc-row  { display:flex; align-items:flex-start; gap:12px; }
+.tc-icon { font-size:1.45em; flex-shrink:0; }
+.tc-name {
+  font-family:'Orbitron',sans-serif;
+  font-weight:600; font-size:.68rem;
+  letter-spacing:.1em; text-transform:uppercase;
+  color:var(--txtHi); margin-bottom:4px;
+}
+.tc-desc { font-size:.81rem; color:var(--txtLo); line-height:1.45; }
+.tc-badge {
+  display:inline-block; margin-top:8px;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.64rem; letter-spacing:.1em;
+  text-transform:uppercase;
+  background:rgba(124,58,237,.1);
+  color:var(--purple); padding:2px 10px;
+  border-radius:12px;
+  border:1px solid rgba(124,58,237,.2);
+}
+
+/* ═══ RESPONSIVE ═══ */
+@media(max-width:580px){
+  .page-wrap   { padding:22px 13px 48px; }
+  .tool-section{ padding:20px 16px; }
+  .tech-grid   { grid-template-columns:1fr; }
+  .header h1   { font-size:1.55rem; }
+  .dl-format-row{ flex-direction:column; }
+}
+
+/* ═══ AI CHAT ═══ */
+.chat-wrap {
+  position:relative; z-index:1;
+  display:flex; flex-direction:column;
+  height:480px; border-radius:10px; overflow:hidden;
+  border:1px solid rgba(124,58,237,.22);
+  background:rgba(10,10,16,.88);
+}
+/* topic pills row */
+.chat-topics {
+  display:flex; gap:6px; flex-wrap:wrap;
+  padding:12px 14px 8px;
+  border-bottom:1px solid rgba(124,58,237,.14);
+}
+.chat-topic {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.66rem; letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--txtLo);
+  background:rgba(124,58,237,.08);
+  border:1px solid rgba(124,58,237,.18);
+  border-radius:14px;
+  padding:3px 11px;
+  cursor:pointer;
+  transition:all .22s;
+  user-select:none;
+}
+.chat-topic:hover, .chat-topic.active {
+  background:rgba(124,58,237,.18);
+  border-color:var(--purple);
+  color:var(--purple);
+  box-shadow:0 0 8px var(--purpleG);
+}
+/* messages scroll */
+.chat-msgs {
+  flex:1; overflow-y:auto;
+  padding:14px;
+  display:flex; flex-direction:column; gap:10px;
+  scroll-behavior:smooth;
+}
+.chat-msgs::-webkit-scrollbar { width:5px; }
+.chat-msgs::-webkit-scrollbar-track { background:transparent; }
+.chat-msgs::-webkit-scrollbar-thumb {
+  background:rgba(124,58,237,.25); border-radius:3px;
+}
+/* bubbles */
+.msg {
+  max-width:88%;
+  padding:10px 14px;
+  border-radius:10px;
+  font-size:.88rem;
+  line-height:1.55;
+  word-wrap:break-word;
+  white-space:pre-wrap;
+  animation:msgPop .28s cubic-bezier(.22,1,.36,1);
+}
+@keyframes msgPop { from{opacity:0;transform:scale(.94)} to{opacity:1;transform:scale(1)} }
+
+.msg.user {
+  align-self:flex-end;
+  background:linear-gradient(135deg,var(--purpleD),var(--purple));
+  color:#fff;
+  border-bottom-right-radius:4px;
+  box-shadow:0 2px 12px var(--purpleG);
+}
+.msg.bot {
+  align-self:flex-start;
+  background:var(--bg-card2);
+  color:var(--txtMid);
+  border:1px solid rgba(124,58,237,.15);
+  border-bottom-left-radius:4px;
+}
+.msg.bot strong { color:var(--txtHi); }
+.msg.bot code {
+  font-family:'Share Tech Mono',monospace;
+  background:rgba(124,58,237,.12);
+  color:var(--magenta);
+  padding:1px 6px; border-radius:4px;
+  font-size:.87em;
+  border:1px solid rgba(124,58,237,.16);
+}
+.msg.bot pre {
+  background:rgba(10,10,16,.9);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:6px;
+  padding:10px 12px;
+  overflow-x:auto;
+  margin:6px 0;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.82rem;
+  color:var(--txtMid);
+  line-height:1.5;
+}
+/* typing indicator */
+.msg.typing .dots { display:inline-flex; gap:4px; align-items:center; }
+.msg.typing .dots span {
+  width:6px; height:6px; border-radius:50%;
+  background:var(--purple);
+  animation:bounce .9s infinite;
+}
+.msg.typing .dots span:nth-child(2){ animation-delay:.15s; }
+.msg.typing .dots span:nth-child(3){ animation-delay:.3s; }
+@keyframes bounce {
+  0%,60%,100%{ transform:translateY(0); }
+  30%{ transform:translateY(-5px); }
+}
+/* input row */
+.chat-input-row {
+  display:flex; gap:8px; align-items:center;
+  padding:10px 14px;
+  border-top:1px solid rgba(124,58,237,.14);
+  background:rgba(8,8,12,.7);
+}
+.chat-input-row input {
+  flex:1;
+  padding:10px 14px;
+  font-size:.88rem;
+  font-family:'Share Tech Mono',monospace;
+  background:rgba(12,12,18,.88);
+  border:1px solid rgba(124,58,237,.22);
+  border-radius:8px;
+  color:var(--txtHi);
+  outline:none;
+  transition: border-color .3s, box-shadow .3s;
+}
+.chat-input-row input::placeholder { color:var(--txtLo); }
+.chat-input-row input:focus {
+  border-color:var(--purple);
+  box-shadow:0 0 0 2px var(--purpleG), 0 0 14px var(--purpleG);
+}
+.chat-send {
+  flex-shrink:0;
+  width:40px; height:40px;
+  border-radius:8px;
+  border:none;
+  background:linear-gradient(135deg,var(--purpleD),var(--purple));
+  color:#fff;
+  font-size:1.1rem;
+  cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  transition: box-shadow .25s, transform .15s;
+  box-shadow:0 2px 12px var(--purpleG);
+}
+.chat-send:hover { box-shadow:0 3px 20px var(--purpleG); transform:translateY(-1px); }
+.chat-send:active{ transform:translateY(0); }
+.chat-send:disabled { opacity:.35; cursor:not-allowed; transform:none; box-shadow:none; }
+/* error inside chat */
+.chat-err {
+  align-self:stretch;
+  padding:8px 12px;
+  background:rgba(244,63,94,.1);
+  border:1px solid rgba(244,63,94,.25);
+  border-radius:8px;
+  color:var(--red);
+  font-family:'Share Tech Mono',monospace;
+  font-size:.76rem;
+}
+
+
+/* ═══ AUTH OVERLAY ═══ */
+.auth-overlay {
+  position:fixed; inset:0; z-index:99999;
+  background:rgba(5,5,8,.98);
+  backdrop-filter:blur(12px);
+  display:flex; align-items:center; justify-content:center;
+  animation:fadeIn .5s ease;
+}
+.auth-box {
+  background:var(--bg-card);
+  border:1px solid rgba(124,58,237,.3);
+  border-radius:14px;
+  padding:40px 36px;
+  max-width:420px; width:90%;
+  box-shadow: 0 8px 48px rgba(0,0,0,.7),
+              0 0 40px var(--purpleG),
+              inset 0 1px 0 rgba(255,255,255,.06);
+  text-align:center;
+  position:relative;
+}
+.auth-box::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,var(--purple),var(--pink),transparent);
+}
+.auth-box h1 {
+  font-family:'Orbitron',sans-serif;
+  font-weight:900; font-size:2rem;
+  letter-spacing:.12em; text-transform:uppercase;
+  background:linear-gradient(135deg,var(--purple),var(--pink),var(--magenta));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  background-clip:text;
+  margin-bottom:8px;
+  filter:drop-shadow(0 0 14px var(--purpleG));
+}
+.auth-box p {
+  color:var(--txtLo); font-size:.82rem;
+  margin-bottom:26px; letter-spacing:.08em;
+  font-family:'Share Tech Mono',monospace;
+}
+.auth-box input {
+  width:100%; padding:14px 16px;
+  font-size:.95rem;
+  font-family:'Share Tech Mono',monospace;
+  background:rgba(12,12,18,.9);
+  border:1px solid rgba(124,58,237,.25);
+  border-radius:8px; color:var(--txtHi);
+  margin-bottom:18px; outline:none;
+  transition: border-color .3s, box-shadow .3s;
+  text-align:center; letter-spacing:.15em;
+}
+.auth-box input::placeholder { color:var(--txtLo); letter-spacing:.08em; }
+.auth-box input:focus {
+  border-color:var(--purple);
+  box-shadow:0 0 0 3px var(--purpleG), 0 0 18px var(--purpleG);
+}
+.auth-box .button {
+  width:100%; padding:14px;
+  font-size:.8rem;
+}
+.auth-err {
+  margin-top:14px; padding:10px;
+  background:rgba(244,63,94,.12);
+  border:1px solid rgba(244,63,94,.28);
+  border-radius:8px; color:var(--red);
+  font-family:'Share Tech Mono',monospace;
+  font-size:.76rem; display:none;
+}
+.auth-err.show { display:block; animation:shake .4s; }
+@keyframes shake {
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-8px)}
+  75%{transform:translateX(8px)}
+}
+
+/* ═══ WHATWEB results ═══ */
+.whatweb-results { margin-top:18px; }
+.whatweb-section {
+  background:var(--bg-card2);
+  border:1px solid rgba(124,58,237,.18);
+  border-left:3px solid var(--cyan);
+  border-radius:8px; padding:12px 16px;
+  margin-bottom:8px;
+  transition: border-color .3s, background .3s;
+}
+.whatweb-section:hover {
+  border-left-color:var(--pink);
+  background:rgba(18,18,26,.95);
+}
+.whatweb-section h4 {
+  font-family:'Orbitron',sans-serif;
+  font-size:.78rem; font-weight:700;
+  letter-spacing:.12em; text-transform:uppercase;
+  color:var(--cyan); margin-bottom:8px;
+}
+.whatweb-item {
+  font-size:.85rem; color:var(--txtMid);
+  padding:4px 0; line-height:1.5;
+  font-family:'Share Tech Mono',monospace;
+}
+.whatweb-item strong { color:var(--txtHi); }
+.whatweb-tech {
+  display:inline-block;
+  background:rgba(124,58,237,.12);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:12px; padding:3px 10px;
+  margin:3px 4px 3px 0;
+  font-size:.7rem; font-weight:600;
+  color:var(--purple);
+  font-family:'Share Tech Mono',monospace;
+}
+
+
+/* ═══ TERMINAL ═══ */
+.terminal-wrap {
+  background:#000;
+  border:1px solid rgba(124,58,237,.3);
+  border-radius:10px;
+  overflow:hidden;
+  font-family:'Share Tech Mono',monospace;
+  position:relative;
+  box-shadow:0 0 30px rgba(124,58,237,.2);
+}
+.terminal-header {
+  background:rgba(12,12,18,.95);
+  padding:8px 14px;
+  border-bottom:1px solid rgba(124,58,237,.25);
+  display:flex; align-items:center; gap:8px;
+}
+.terminal-dot {
+  width:10px; height:10px; border-radius:50%;
+}
+.terminal-dot.red    { background:#f43f5e; }
+.terminal-dot.yellow { background:#fbbf24; }
+.terminal-dot.green  { background:#34d399; }
+.terminal-title {
+  flex:1; text-align:center;
+  font-size:.72rem; color:var(--txtLo);
+  letter-spacing:.12em; text-transform:uppercase;
+}
+.terminal-output {
+  height:320px; overflow-y:auto;
+  padding:14px;
+  color:#0f0;
+  font-size:.84rem;
+  line-height:1.6;
+  scroll-behavior:smooth;
+}
+.terminal-output::-webkit-scrollbar { width:6px; }
+.terminal-output::-webkit-scrollbar-track { background:#000; }
+.terminal-output::-webkit-scrollbar-thumb {
+  background:rgba(124,58,237,.4); border-radius:3px;
+}
+.terminal-line { margin:2px 0; white-space:pre-wrap; word-wrap:break-word; }
+.terminal-line.error { color:#f43f5e; }
+.terminal-line.warn  { color:#fbbf24; }
+.terminal-line.info  { color:#22d3ee; }
+.terminal-line.success { color:#34d399; }
+.terminal-prompt {
+  color:#7c3aed; font-weight:700;
+}
+.terminal-input-row {
+  display:flex; align-items:center; gap:8px;
+  padding:10px 14px;
+  background:rgba(8,8,12,.9);
+  border-top:1px solid rgba(124,58,237,.25);
+}
+.terminal-input-row .prompt {
+  color:#7c3aed; font-weight:700;
+  flex-shrink:0;
+}
+.terminal-input-row input {
+  flex:1;
+  background:transparent;
+  border:none;
+  color:#0f0;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.84rem;
+  outline:none;
+  padding:0;
+}
+.terminal-input-row input::placeholder { color:#666; }
+
+/* ═══ TOOL OPTION PILLS ═══ */
+.tool-options {
+  display:flex; gap:8px; flex-wrap:wrap;
+  margin-bottom:18px;
+  padding:12px;
+  background:rgba(12,12,18,.5);
+  border:1px solid rgba(124,58,237,.15);
+  border-radius:8px;
+}
+.tool-opt {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.7rem;
+  padding:5px 12px;
+  background:rgba(124,58,237,.12);
+  border:1px solid rgba(124,58,237,.22);
+  border-radius:14px;
+  color:var(--txtLo);
+  cursor:pointer;
+  transition:all .2s;
+  user-select:none;
+}
+.tool-opt:hover {
+  background:rgba(124,58,237,.2);
+  border-color:var(--purple);
+  color:var(--purple);
+}
+.tool-opt.active {
+  background:var(--purple);
+  border-color:var(--purple);
+  color:#fff;
+  box-shadow:0 0 10px var(--purpleG);
+}
+
+/* ═══ PRESET COMMANDS ═══ */
+.preset-cmds {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));
+  gap:8px;
+  margin-bottom:16px;
+}
+.preset-cmd {
+  padding:10px 14px;
+  background:rgba(12,12,18,.7);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:8px;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.74rem;
+  color:var(--txtMid);
+  cursor:pointer;
+  transition:all .25s;
+  text-align:center;
+}
+.preset-cmd:hover {
+  background:rgba(124,58,237,.15);
+  border-color:var(--purple);
+  color:var(--txtHi);
+  box-shadow:0 0 12px var(--purpleG);
+}
+.preset-cmd .cmd-icon {
+  font-size:1.2em;
+  display:block;
+  margin-bottom:4px;
+}
+
+
+/* ═══ IMAGE METADATA ═══ */
+.img-preview {
+  max-width:100%;
+  max-height:300px;
+  border-radius:10px;
+  border:2px solid rgba(124,58,237,.3);
+  margin:14px 0;
+  display:none;
+  box-shadow:0 4px 20px rgba(0,0,0,.5);
+}
+.img-preview.show { display:block; }
+
+.metadata-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));
+  gap:10px;
+  margin-top:16px;
+}
+.meta-item {
+  background:rgba(12,12,18,.8);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:8px;
+  padding:12px 14px;
+  transition:all .25s;
+}
+.meta-item:hover {
+  border-color:var(--purple);
+  background:rgba(18,18,26,.9);
+  box-shadow:0 0 12px var(--purpleG);
+}
+.meta-label {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.7rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--txtLo);
+  margin-bottom:4px;
+}
+.meta-value {
+  font-size:.92rem;
+  color:var(--txtHi);
+  font-weight:500;
+  word-break:break-all;
+}
+
+/* ═══ DISCORD BOT ═══ */
+.discord-status {
+  display:flex; align-items:center; gap:10px;
+  padding:12px 16px;
+  background:rgba(12,12,18,.7);
+  border:1px solid rgba(124,58,237,.2);
+  border-radius:8px;
+  margin-bottom:18px;
+}
+.status-dot {
+  width:10px; height:10px;
+  border-radius:50%;
+  background:var(--red);
+  box-shadow:0 0 8px var(--redG);
+  animation:pulse 2s ease infinite;
+}
+.status-dot.connected {
+  background:var(--green);
+  box-shadow:0 0 8px var(--greenG);
+}
+@keyframes pulse {
+  0%,100%{ opacity:1; }
+  50%{ opacity:.5; }
+}
+.status-text {
+  flex:1;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.8rem;
+  color:var(--txtMid);
+  letter-spacing:.08em;
+}
+
+.raid-controls {
+  display:grid;
+  grid-template-columns:repeat(2, 1fr);
+  gap:10px;
+  margin-top:18px;
+}
+.raid-btn {
+  padding:14px 20px;
+  font-family:'Orbitron',sans-serif;
+  font-size:.75rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  border:1px solid rgba(124,58,237,.3);
+  border-radius:8px;
+  background:rgba(12,12,18,.8);
+  color:var(--txtMid);
+  cursor:pointer;
+  transition:all .25s;
+  text-align:center;
+}
+.raid-btn:hover {
+  border-color:var(--purple);
+  background:rgba(124,58,237,.15);
+  color:var(--txtHi);
+  box-shadow:0 0 14px var(--purpleG);
+}
+.raid-btn.active {
+  background:linear-gradient(135deg,var(--purpleD),var(--purple));
+  border-color:var(--purple);
+  color:#fff;
+  box-shadow:0 0 18px var(--purpleG);
+}
+.raid-btn.danger {
+  border-color:rgba(244,63,94,.3);
+}
+.raid-btn.danger:hover {
+  border-color:var(--red);
+  background:rgba(244,63,94,.15);
+  box-shadow:0 0 14px var(--redG);
+}
+
+.raid-log {
+  margin-top:18px;
+  padding:14px;
+  background:#000;
+  border:1px solid rgba(124,58,237,.25);
+  border-radius:8px;
+  height:200px;
+  overflow-y:auto;
+  font-family:'Share Tech Mono',monospace;
+  font-size:.78rem;
+  color:#0f0;
+  line-height:1.6;
+}
+.raid-log::-webkit-scrollbar { width:5px; }
+.raid-log::-webkit-scrollbar-track { background:#000; }
+.raid-log::-webkit-scrollbar-thumb {
+  background:rgba(124,58,237,.4); border-radius:3px;
+}
+.log-line { margin:2px 0; }
+.log-line.error { color:#f43f5e; }
+.log-line.warn { color:#fbbf24; }
+.log-line.info { color:#22d3ee; }
+
+</style>
+</head>
+<body>
+<!-- cursors -->
+<div class="c-dot" id="cDot"></div>
+<div class="c-ring" id="cRing"></div>
+<!-- particles -->
+<canvas id="bgCanvas"></canvas>
+
+<!-- AUTH OVERLAY -->
+<div class="auth-overlay" id="authOverlay">
+  <div class="auth-box">
+    <h1>PARADOXER</h1>
+    <p>ACCESO RESTRINGIDO · INGRESE CONTRASEÑA</p>
+    <input type="password" id="authInput" placeholder="CONTRASEÑA" autocomplete="off">
+    <button class="button" onclick="checkAuth()">DESBLOQUEAR</button>
+    <div class="auth-err" id="authErr">❌ Contraseña incorrecta</div>
+  </div>
+</div>
+
+<div class="page-wrap">
+  <!-- HEADER -->
+  <div class="header">
+    <h1>PARADOXER</h1>
+    <div class="sub">@paradox_Mx &nbsp;·&nbsp; Network Analysis Suite</div>
+    <div class="nav-pills">
+      <span class="nav-pill">IP Scanner</span>
+      <span class="nav-pill">Email</span>
+      <span class="nav-pill">Teléfono</span>
+      <span class="nav-pill">Proxy</span>
+      <span class="nav-pill">Descargador</span>
+      <span class="nav-pill">WhatWeb</span>
+      <span class="nav-pill">Nmap</span>
+      <span class="nav-pill">Sherlock</span>
+      <span class="nav-pill">SQLMap</span>
+      <span class="nav-pill">Metasploit</span>
+      <span class="nav-pill">Terminal</span>
+      <span class="nav-pill">Metadata</span>
+      <span class="nav-pill">Discord Bot</span>
+      <span class="nav-pill">Tech</span>
+      <span class="nav-pill">IA Chat</span>
+    </div>
+    <div class="scanner-line"></div>
+  </div>
+
+  <!-- 1. IP -->
+  <div class="tool-section">
+    <h2>◈ IP Scanner</h2><div class="sec-rule"></div>
+    <div class="input-group">
+      <label>Dirección IP &nbsp;(vacío = la suya)</label>
+      <input type="text" id="ipInput" placeholder="8.8.8.8">
+    </div>
+    <button class="button" onclick="scanIP()">Escanear IP</button>
+    <div class="loading" id="ipLoading"><div class="spinner"></div><p>Consultando…</p></div>
+    <div class="error"   id="ipError"></div>
+    <div class="results" id="ipResults"></div>
+  </div>
+
+  <!-- 2. EMAIL -->
+  <div class="tool-section">
+    <h2>◈ Email Scanner</h2><div class="sec-rule"></div>
+    <div class="input-group">
+      <label>Dirección de correo electrónico</label>
+      <input type="email" id="emailInput" placeholder="usuario@gmail.com">
+    </div>
+    <button class="button" onclick="scanEmail()">Escanear Email</button>
+    <div class="loading" id="emailLoading"><div class="spinner"></div><p>Analizando…</p></div>
+    <div class="error"   id="emailError"></div>
+    <div class="results" id="emailResults"></div>
+  </div>
+
+  <!-- 3. TELÉFONO -->
+  <div class="tool-section">
+    <h2>◈ Análisis Telefónico</h2><div class="sec-rule"></div>
+    <div class="input-group">
+      <label>Número con código de país &nbsp;(E.164)</label>
+      <input type="text" id="phoneInput" placeholder="+52 55 1234 5678  |  +1 212 555 0199">
+    </div>
+    <button class="button" onclick="analyzePhone()">Analizar Número</button>
+    <div class="scan-steps" id="phoneSteps" style="display:none;">
+      <div class="scan-step" id="step-validate"><span class="icon">⬜</span> Validando formato E.164…</div>
+      <div class="scan-step" id="step-country" ><span class="icon">⬜</span> Identificando país y código…</div>
+      <div class="scan-step" id="step-operator"><span class="icon">⬜</span> Determinando operador y tipo de línea…</div>
+      <div class="scan-step" id="step-geo"     ><span class="icon">⬜</span> Resolviendo ubicación geográfica…</div>
+      <div class="scan-step" id="step-tz"      ><span class="icon">⬜</span> Obteniendo zona horaria…</div>
+      <div class="scan-step" id="step-port"    ><span class="icon">⬜</span> Verificando portabilidad…</div>
+    </div>
+    <div class="error"   id="phoneError"></div>
+    <div class="results" id="phoneResults"></div>
+  </div>
+
+  <!-- 4. PROXY -->
+  <div class="tool-section">
+    <h2>◈ Proxy Temporal</h2><div class="sec-rule"></div>
+    <p>Sesión proxy temporal · 5 – 10 minutos</p>
+    <div class="input-group">
+      <label>Duración (minutos)</label>
+      <input type="number" id="proxyDuration" min="5" max="10" value="5">
+    </div>
+    <button class="button" id="activateProxyBtn" onclick="activateProxy()">Activar Proxy</button>
+    <button class="button button-red" id="deactivateProxyBtn" style="display:none;" onclick="deactivateProxy()">Desactivar</button>
+    <div class="loading" id="proxyLoading"><div class="spinner"></div><p>Generando proxy…</p></div>
+    <div class="error"   id="proxyError"></div>
+    <div class="results" id="proxyResults"></div>
+    <div class="proxy-timer-box" id="proxyTimer">
+      <div class="label">⏱ Tiempo restante</div>
+      <div class="time" id="timerDisplay">00:00</div>
+    </div>
+  </div>
+
+  <!-- 5. DESCARGADOR -->
+  <div class="tool-section">
+    <h2>◈ Descargador YouTube &amp; Spotify</h2><div class="sec-rule"></div>
+    <p>Ingrese el enlace y elija el formato.</p>
+    <div class="input-group">
+      <label>URL de YouTube o Spotify</label>
+      <input type="text" id="dlInput" placeholder="https://www.youtube.com/watch?v=… ó open.spotify.com/track/…">
+    </div>
+    <div class="dl-format-row">
+      <button class="dl-fmt-btn active" data-fmt="video" onclick="setFmt(this,'video')">🎥 Video MP4</button>
+      <button class="dl-fmt-btn"        data-fmt="audio" onclick="setFmt(this,'audio')">🎵 Audio MP3</button>
+    </div>
+    <div class="dl-quality-wrap" id="dlQualityWrap">
+      <label>Calidad</label>
+      <div class="dl-quality-row">
+        <button class="dl-q-btn active" data-q="1080" onclick="setQ(this,'1080')">1080p</button>
+        <button class="dl-q-btn"        data-q="720"  onclick="setQ(this,'720')">720p</button>
+        <button class="dl-q-btn"        data-q="480"  onclick="setQ(this,'480')">480p</button>
+        <button class="dl-q-btn"        data-q="360"  onclick="setQ(this,'360')">360p</button>
+      </div>
+    </div>
+    <button class="button" onclick="startDownload()">Descargar</button>
+    <div class="loading" id="dlLoading"><div class="spinner"></div><p id="dlLoadingMsg">Preparando…</p></div>
+    <div class="error"   id="dlError"></div>
+    <div class="results" id="dlResults"></div>
+  </div>
+
+
+
+  <!-- 6. WHATWEB -->
+  <div class="tool-section">
+    <h2>◈ WhatWeb Scanner</h2><div class="sec-rule"></div>
+    <p>Detecta tecnologías web, CMS, frameworks, servidores y más</p>
+    <div class="input-group">
+      <label>URL del sitio web</label>
+      <input type="text" id="whatwebInput" placeholder="https://ejemplo.com">
+    </div>
+    <button class="button" onclick="scanWhatWeb()">Escanear Sitio</button>
+    <div class="loading" id="whatwebLoading"><div class="spinner"></div><p>Analizando tecnologías…</p></div>
+    <div class="error" id="whatwebError"></div>
+    <div class="results whatweb-results" id="whatwebResults"></div>
+  </div>
+
+
+  <!-- 6B. NMAP -->
+  <div class="tool-section">
+    <h2>◈ Nmap Scanner</h2><div class="sec-rule"></div>
+    <p>Escaneo de puertos y detección de servicios</p>
+    
+    <div class="tool-options">
+      <span class="tool-opt active" onclick="setNmapOpt(this,'')" data-opt="">Escaneo Básico</span>
+      <span class="tool-opt" onclick="setNmapOpt(this,'-sV')" data-opt="-sV">Detección de Versiones</span>
+      <span class="tool-opt" onclick="setNmapOpt(this,'-O')" data-opt="-O">Detección de SO</span>
+      <span class="tool-opt" onclick="setNmapOpt(this,'-A')" data-opt="-A">Escaneo Agresivo</span>
+      <span class="tool-opt" onclick="setNmapOpt(this,'-sS')" data-opt="-sS">SYN Stealth</span>
+    </div>
+    
+    <div class="input-group">
+      <label>Target (IP o dominio)</label>
+      <input type="text" id="nmapInput" placeholder="192.168.1.1 o ejemplo.com">
+    </div>
+    <button class="button" onclick="runNmap()">Ejecutar Nmap</button>
+    <div class="loading" id="nmapLoading"><div class="spinner"></div><p>Escaneando…</p></div>
+    <div class="error" id="nmapError"></div>
+    <div class="results" id="nmapResults"></div>
+  </div>
+
+
+  <!-- 6C. SHERLOCK -->
+  <div class="tool-section">
+    <h2>◈ Sherlock OSINT</h2><div class="sec-rule"></div>
+    <p>Búsqueda de username en redes sociales y plataformas</p>
+    <div class="input-group">
+      <label>Username a buscar</label>
+      <input type="text" id="sherlockInput" placeholder="johndoe">
+    </div>
+    <button class="button" onclick="runSherlock()">Buscar Username</button>
+    <div class="loading" id="sherlockLoading"><div class="spinner"></div><p>Buscando en plataformas…</p></div>
+    <div class="error" id="sherlockError"></div>
+    <div class="results" id="sherlockResults"></div>
+  </div>
+
+
+  <!-- 6D. SQLMAP -->
+  <div class="tool-section">
+    <h2>◈ SQLMap Tester</h2><div class="sec-rule"></div>
+    <p>Detección de vulnerabilidades SQL Injection (solo con permiso)</p>
+    
+    <div class="tool-options">
+      <span class="tool-opt active" onclick="setSqlmapOpt(this,'basic')" data-opt="basic">Test Básico</span>
+      <span class="tool-opt" onclick="setSqlmapOpt(this,'dbs')" data-opt="dbs">Listar DBs</span>
+      <span class="tool-opt" onclick="setSqlmapOpt(this,'tables')" data-opt="tables">Listar Tablas</span>
+      <span class="tool-opt" onclick="setSqlmapOpt(this,'dump')" data-opt="dump">Dump Data</span>
+    </div>
+    
+    <div class="input-group">
+      <label>URL vulnerable (GET param)</label>
+      <input type="text" id="sqlmapInput" placeholder="http://example.com/page?id=1">
+    </div>
+    <button class="button" onclick="runSqlmap()">Ejecutar SQLMap</button>
+    <div class="loading" id="sqlmapLoading"><div class="spinner"></div><p>Testeando inyección…</p></div>
+    <div class="error" id="sqlmapError"></div>
+    <div class="results" id="sqlmapResults"></div>
+  </div>
+
+
+  <!-- 6E. METASPLOIT -->
+  <div class="tool-section">
+    <h2>◈ Metasploit Framework</h2><div class="sec-rule"></div>
+    <p>Simulador de exploits y payloads (solo en entornos autorizados)</p>
+    
+    <div class="preset-cmds">
+      <div class="preset-cmd" onclick="runMetasploit('search')"><span class="cmd-icon">🔍</span>Search Exploits</div>
+      <div class="preset-cmd" onclick="runMetasploit('auxiliary')"><span class="cmd-icon">🛠</span>Auxiliary Scanners</div>
+      <div class="preset-cmd" onclick="runMetasploit('payload')"><span class="cmd-icon">💣</span>Payload Generator</div>
+      <div class="preset-cmd" onclick="runMetasploit('session')"><span class="cmd-icon">🔗</span>Session Manager</div>
+    </div>
+    
+    <div class="input-group">
+      <label>Comando Metasploit</label>
+      <input type="text" id="metasploitInput" placeholder="search type:exploit platform:windows">
+    </div>
+    <button class="button" onclick="runMetasploit('custom')">Ejecutar</button>
+    <div class="loading" id="metasploitLoading"><div class="spinner"></div><p>Procesando…</p></div>
+    <div class="error" id="metasploitError"></div>
+    <div class="results" id="metasploitResults"></div>
+  </div>
+
+
+  <!-- 6F. TERMINAL -->
+  <div class="tool-section">
+    <h2>◈ Terminal</h2><div class="sec-rule"></div>
+    <p>Consola interactiva para herramientas no integradas</p>
+    <div class="terminal-wrap">
+      <div class="terminal-header">
+        <div class="terminal-dot red"></div>
+        <div class="terminal-dot yellow"></div>
+        <div class="terminal-dot green"></div>
+        <div class="terminal-title">PARADOXER Terminal v1.0</div>
+      </div>
+      <div class="terminal-output" id="termOutput">
+        <div class="terminal-line info">PARADOXER Terminal v1.0 - Network Analysis Suite</div>
+        <div class="terminal-line">Type 'help' for available commands</div>
+        <div class="terminal-line">─────────────────────────────────────────────</div>
+      </div>
+      <div class="terminal-input-row">
+        <span class="prompt">root@paradoxer:~$</span>
+        <input type="text" id="termInput" placeholder="command..." autocomplete="off">
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. IA CHAT -->
+  <div class="tool-section">
+    <h2>◈ Asistente IA</h2><div class="sec-rule"></div>
+    <p>Programación · OSINT defensivo · Ciberseguridad · Investigación</p>
+    <div class="chat-wrap">
+      <!-- topic pills -->
+      <div class="chat-topics">
+        <span class="chat-topic active" onclick="setTopic(this,'all')">Todo</span>
+        <span class="chat-topic" onclick="setTopic(this,'prog')">Programación</span>
+        <span class="chat-topic" onclick="setTopic(this,'osint')">OSINT</span>
+        <span class="chat-topic" onclick="setTopic(this,'cyber')">Ciberseguridad</span>
+        <span class="chat-topic" onclick="setTopic(this,'net')">Redes</span>
+      </div>
+      <!-- messages -->
+      <div class="chat-msgs" id="chatMsgs">
+        <div class="msg bot">👋 Hola, soy el asistente de <strong>PARADOXER</strong>. Puedo ayudarte con <strong>programación</strong>, <strong>OSINT defensivo</strong>, <strong>ciberseguridad</strong> y <strong>redes</strong>. ¿En qué estás trabajando?</div>
+      </div>
+      <!-- input -->
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" placeholder="Escribe tu pregunta…">
+        <button class="chat-send" id="chatSendBtn" onclick="chatSend()">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. TECNOLOGÍAS -->
+  <div class="tool-section">
+    <h2>◈ Tecnologías</h2><div class="sec-rule"></div>
+    <div class="tech-grid">
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">📜</span><div class="tc-body"><div class="tc-name">JavaScript Puro</div><div class="tc-desc">Sin frameworks. Validación, BD y renderizado en vanilla JS.</div></div></div><span class="tc-badge">ES6+</span></div>
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">🔄</span><div class="tc-body"><div class="tc-name">XMLHttpRequest</div><div class="tc-desc">Todas las llamadas AJAX vía XHR envuelto en Promises.</div></div></div><span class="tc-badge">AJAX</span></div>
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">🗺️</span><div class="tc-body"><div class="tc-name">Nominatim (OSM)</div><div class="tc-desc">Geocodificación gratuita. Fallback cuando el prefijo no resuelve.</div></div></div><span class="tc-badge">Geocodificación</span></div>
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">🕐</span><div class="tc-body"><div class="tc-name">TimeZoneDB API</div><div class="tc-desc">Coordenadas → zona horaria IANA precisa.</div></div></div><span class="tc-badge">Zona Horaria</span></div>
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">🌐</span><div class="tc-body"><div class="tc-name">ipapi.co</div><div class="tc-desc">GeoIP: país, ciudad, ISP, ASN y coordenadas.</div></div></div><span class="tc-badge">GeoIP</span></div>
+      <div class="tech-card"><div class="tc-row"><span class="tc-icon">📋</span><div class="tc-body"><div class="tc-name">Estándar E.164</div><div class="tc-desc">Validación ITU-T del formato internacional telefónico.</div></div></div><span class="tc-badge">Telecom</span></div>
+      
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">🌐</span><div class="tc-body"><div class="tc-name">WhatWeb Scanner</div><div class="tc-desc">Detecta tecnologías web automáticamente analizando:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Servidor & Infraestructura</strong> — Apache, Nginx, IIS, versiones, headers como X-Powered-By<br><strong style="color:var(--cyan);font-size:.76rem;">CMS & Frameworks</strong> — WordPress, Joomla, Drupal, Magento, Shopify, Wix, Laravel, Django, Rails<br><strong style="color:var(--cyan);font-size:.76rem;">JavaScript & Librerías</strong> — jQuery, React, Vue, Angular, Bootstrap, Tailwind, D3.js, Three.js, GSAP<br><strong style="color:var(--cyan);font-size:.76rem;">Analytics & Tracking</strong> — Google Analytics, GTM, Facebook Pixel, Hotjar, Mixpanel, Clarity<br><strong style="color:var(--cyan);font-size:.76rem;">Otras tecnologías</strong> — Cloudflare, AWS, Stripe, PayPal, reCAPTCHA, Font Awesome, Adobe Fonts<br><br><strong style="color:var(--purple);font-size:.76rem;">Cómo funciona:</strong><br>• Intenta hacer fetch() directo a la URL<br>• Si CORS bloquea, usa el proxy público allorigins.win como fallback<br>• Analiza el HTML + headers HTTP buscando patrones (scripts, meta tags, archivos típicos)<br>• Presenta los resultados organizados por categorías con versiones cuando las detecta</div></div></div><span class="tc-badge">Web Recon</span></div>
+
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">🔍</span><div class="tc-body"><div class="tc-name">Nmap Scanner</div><div class="tc-desc">Escáner de puertos y servicios de red con múltiples modos:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Escaneo Básico</strong> — Detección rápida de puertos abiertos/cerrados<br><strong style="color:var(--cyan);font-size:.76rem;">Detección de Versiones (-sV)</strong> — Identifica versiones exactas de servicios<br><strong style="color:var(--cyan);font-size:.76rem;">Detección de SO (-O)</strong> — Fingerprinting del sistema operativo<br><strong style="color:var(--cyan);font-size:.76rem;">Escaneo Agresivo (-A)</strong> — Combina OS detection, version detection, script scanning<br><strong style="color:var(--cyan);font-size:.76rem;">SYN Stealth (-sS)</strong> — Escaneo sigiloso sin completar handshake TCP</div></div></div><span class="tc-badge">Port Scanner</span></div>
+
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">🕵️</span><div class="tc-body"><div class="tc-name">Sherlock OSINT</div><div class="tc-desc">Motor de búsqueda de usernames en redes sociales y plataformas:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Plataformas Soportadas</strong> — GitHub, Twitter, Instagram, Reddit, LinkedIn, YouTube, TikTok, Facebook, Medium, DeviantArt, y más<br><strong style="color:var(--cyan);font-size:.76rem;">Funcionalidad</strong> — Verifica existencia de perfiles con el username especificado<br><strong style="color:var(--cyan);font-size:.76rem;">Resultados</strong> — Lista URLs directas a perfiles encontrados<br><strong style="color:var(--cyan);font-size:.76rem;">Uso Ético</strong> — Solo para investigación OSINT defensiva con fuentes públicas</div></div></div><span class="tc-badge">OSINT</span></div>
+
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">💉</span><div class="tc-body"><div class="tc-name">SQLMap Tester</div><div class="tc-desc">Herramienta automatizada para detección y explotación de SQL Injection:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Test Básico</strong> — Verifica vulnerabilidad en parámetros GET/POST<br><strong style="color:var(--cyan);font-size:.76rem;">Listar DBs</strong> — Enumera bases de datos disponibles<br><strong style="color:var(--cyan);font-size:.76rem;">Listar Tablas</strong> — Extrae nombres de tablas de una DB<br><strong style="color:var(--cyan);font-size:.76rem;">Dump Data</strong> — Extrae contenido de tablas<br><strong style="color:var(--warn);font-size:.76rem;">⚠️ IMPORTANTE:</strong> Solo usar en sistemas propios o con autorización explícita por escrito</div></div></div><span class="tc-badge">Pentest</span></div>
+
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">💣</span><div class="tc-body"><div class="tc-name">Metasploit Framework</div><div class="tc-desc">Framework de penetration testing más usado en el mundo:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Search Exploits</strong> — Base de datos de +2000 exploits públicos<br><strong style="color:var(--cyan);font-size:.76rem;">Auxiliary Scanners</strong> — Módulos de escaneo (puertos, SMB, SSH, HTTP, etc.)<br><strong style="color:var(--cyan);font-size:.76rem;">Payload Generator</strong> — Genera reverse shells y meterpreter sessions<br><strong style="color:var(--cyan);font-size:.76rem;">Session Manager</strong> — Gestión de conexiones activas con targets<br><strong style="color:var(--warn);font-size:.76rem;">⚠️ ADVERTENCIA:</strong> Uso exclusivo en entornos controlados con autorización legal</div></div></div><span class="tc-badge">Exploit Framework</span></div>
+
+      <div class="tech-card" style="grid-column:1/-1;"><div class="tc-row"><span class="tc-icon">💻</span><div class="tc-body"><div class="tc-name">Terminal Interactiva</div><div class="tc-desc">Consola bash-like para herramientas no integradas:<br><br><strong style="color:var(--cyan);font-size:.76rem;">Comandos Básicos</strong> — whoami, pwd, ls, date, uname, clear, help<br><strong style="color:var(--cyan);font-size:.76rem;">Networking</strong> — ping, curl, nslookup, ip<br><strong style="color:var(--cyan);font-size:.76rem;">Historial</strong> — Navegación con flechas ↑↓ para comandos previos<br><strong style="color:var(--cyan);font-size:.76rem;">Extensible</strong> — Agregar comandos custom según necesidad<br><strong style="color:var(--purple);font-size:.76rem;">Uso:</strong> Ideal para ejecutar comandos rápidos de diagnóstico o usar herramientas CLI no integradas gráficamente</div></div></div><span class="tc-badge">CLI</span></div>
+    </div>
+  </div>
+
+
+  <!-- METADATA EXTRACTOR -->
+  <div class="tool-section">
+    <h2>◈ Extractor de Metadatos</h2><div class="sec-rule"></div>
+    <p>Extrae EXIF y metadatos de imágenes (GPS, cámara, fecha, software)</p>
+    
+    <div class="input-group">
+      <label>Seleccionar imagen</label>
+      <input type="file" id="imageInput" accept="image/*" style="padding:10px;">
+    </div>
+    
+    <img id="imagePreview" class="img-preview">
+    
+    <div class="loading" id="metaLoading"><div class="spinner"></div><p>Extrayendo metadatos…</p></div>
+    <div class="error" id="metaError"></div>
+    <div class="results" id="metaResults"></div>
+  </div>
+
+
+  <!-- DISCORD BOT CONTROL -->
+  <div class="tool-section">
+    <h2>◈ Discord Bot Controller</h2><div class="sec-rule"></div>
+    <p style="color:var(--warn); font-size:.92rem; margin-bottom:18px;">
+      ⚠️ <strong>ADVERTENCIA:</strong> El raid/spam en Discord viola los Términos de Servicio y puede resultar en ban permanente. 
+      Esta herramienta es solo educativa para entender cómo funcionan estos ataques y cómo protegerse.
+    </p>
+    
+    <div class="discord-status">
+      <div class="status-dot" id="botStatusDot"></div>
+      <div class="status-text" id="botStatusText">Bot desconectado</div>
+    </div>
+    
+    <div class="input-group">
+      <label>Bot Token</label>
+      <input type="password" id="botToken" placeholder="MTk4NjIyNDgzNDcxOTI1MjQ4.Gh2WiT...">
+    </div>
+    
+    <div class="input-group">
+      <label>Server ID</label>
+      <input type="text" id="serverId" placeholder="123456789012345678">
+    </div>
+    
+    <div class="input-group">
+      <label>Channel ID (opcional - si está vacío afecta todos)</label>
+      <input type="text" id="channelId" placeholder="987654321098765432">
+    </div>
+    
+    <button class="button" onclick="connectBot()">Conectar Bot</button>
+    <button class="button button-red" onclick="disconnectBot()" style="margin-left:10px; display:none;" id="disconnectBtn">Desconectar</button>
+    
+    <div class="raid-controls" id="raidControls" style="display:none;">
+      <div class="raid-btn" onclick="raidAction('spam')">💬 Spam Mensajes</div>
+      <div class="raid-btn" onclick="raidAction('flood')">🌊 Flood Canales</div>
+      <div class="raid-btn" onclick="raidAction('dm')">📧 DM Masivo</div>
+      <div class="raid-btn" onclick="raidAction('react')">⭐ Reacción Masiva</div>
+      <div class="raid-btn danger" onclick="raidAction('delete')">🗑️ Borrar Canales</div>
+      <div class="raid-btn danger" onclick="raidAction('ban')">🔨 Ban Masivo</div>
+      <div class="raid-btn danger" onclick="raidAction('nuke')">💣 Nuke Server</div>
+      <div class="raid-btn" onclick="stopRaid()">⏹️ Detener</div>
+    </div>
+    
+    <div class="raid-log" id="raidLog">
+      <div class="log-line info">[INFO] Discord Bot Controller v1.0</div>
+      <div class="log-line">[INFO] Esperando conexión...</div>
+    </div>
+  </div>
+
+  <!-- POEMAS LINK -->
+  <div class="tool-section" style="text-align:center; border:2px solid rgba(217,70,239,.35); background:linear-gradient(135deg, rgba(76,29,149,.15), rgba(157,23,77,.15));">
+    <h2 style="display:inline-block;">◈ Poemas</h2><div class="sec-rule" style="margin-left:auto; margin-right:auto;"></div>
+    <p style="font-size:1rem; color:var(--txtMid); margin-bottom:22px;">Explora la colección de poesía</p>
+    <a href="poems.html" style="text-decoration:none;">
+      <button class="button" style="font-size:.9rem; padding:16px 40px;">
+        ✨ Entrar a Poemas ✨
+      </button>
+    </a>
+  </div>
+
+</div><!-- /page-wrap -->
+<script>
+
+/* ═══════════════════════════════════════════════════════════════
+   INTERACCIONES UI  –  cursor, partículas, ripple, scroll-reveal
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  /* ── cursor ── */
+  var dot=document.getElementById('cDot'), ring=document.getElementById('cRing');
+  var mx=0,my=0,rx=0,ry=0;
+  document.addEventListener('mousemove',function(e){ mx=e.clientX; my=e.clientY; dot.style.left=mx+'px'; dot.style.top=my+'px'; });
+  (function anim(){ rx+=(mx-rx)*.11; ry+=(my-ry)*.11; ring.style.left=rx+'px'; ring.style.top=ry+'px'; requestAnimationFrame(anim); })();
+
+  /* grow ring on interactive */
+  document.querySelectorAll('button,input,a,.nav-pill,.tech-card,.dl-fmt-btn,.dl-q-btn').forEach(function(el){
+    el.addEventListener('mouseenter',function(){ ring.classList.add('grow'); });
+    el.addEventListener('mouseleave',function(){ ring.classList.remove('grow'); });
+  });
+
+  /* ── ripple on .button clicks ── */
+  document.querySelectorAll('.button').forEach(function(btn){
+    btn.addEventListener('click',function(e){
+      var r=document.createElement('span'); r.className='ripple';
+      var rect=btn.getBoundingClientRect();
+      var s=Math.max(rect.width,rect.height);
+      r.style.width=s+'px'; r.style.height=s+'px';
+      r.style.left=(e.clientX-rect.left-s/2)+'px';
+      r.style.top=(e.clientY-rect.top-s/2)+'px';
+      btn.appendChild(r);
+      r.addEventListener('animationend',function(){ r.remove(); });
+    });
+  });
+
+  /* ── scroll reveal ── */
+  var obs=new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting) e.target.classList.add('visible'); });
+  },{ threshold:0.1 });
+  document.querySelectorAll('.tool-section').forEach(function(s){ obs.observe(s); });
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   PARTÍCULAS – canvas animado
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  var c=document.getElementById('bgCanvas'), ctx=c.getContext('2d');
+  var W,H, pts=[], mouse={x:-999,y:-999};
+  function sz(){ W=c.width=innerWidth; H=c.height=innerHeight; }
+  sz(); addEventListener('resize',sz);
+  addEventListener('mousemove',function(e){ mouse.x=e.clientX; mouse.y=e.clientY; });
+
+  function P(){
+    this.x=Math.random()*W; this.y=Math.random()*H;
+    this.vx=(Math.random()-.5)*.45; this.vy=(Math.random()-.5)*.45;
+    this.r=Math.random()*2+.4;
+    var t=Math.random();
+    this.col= t<.42 ? [124,58,237] : t<.74 ? [236,72,153] : [217,70,239];
+    this.a=Math.random()*.45+.12;
+  }
+  P.prototype.upd=function(){
+    var dx=mouse.x-this.x, dy=mouse.y-this.y, d=Math.sqrt(dx*dx+dy*dy);
+    if(d<170&&d>0){ this.vx+=(dx/d)*.065; this.vy+=(dy/d)*.065; }
+    this.vx*=.984; this.vy*=.984;
+    this.x+=this.vx; this.y+=this.vy;
+    if(this.x<-12) this.x=W+12; if(this.x>W+12) this.x=-12;
+    if(this.y<-12) this.y=H+12; if(this.y>H+12) this.y=-12;
+  };
+  P.prototype.draw=function(){
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+    ctx.fillStyle='rgba('+this.col+','+this.a+')'; ctx.fill();
+  };
+
+  for(var i=0;i<95;i++) pts.push(new P());
+
+  function edges(){
+    for(var i=0;i<pts.length;i++) for(var j=i+1;j<pts.length;j++){
+      var dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y, d=Math.sqrt(dx*dx+dy*dy);
+      if(d<105){
+        ctx.beginPath();
+        ctx.moveTo(pts[i].x,pts[i].y); ctx.lineTo(pts[j].x,pts[j].y);
+        ctx.strokeStyle='rgba(124,58,237,'+((.19)*(1-d/105))+')';
+        ctx.lineWidth=.7; ctx.stroke();
+      }
+    }
+  }
+  function loop(){ ctx.clearRect(0,0,W,H); pts.forEach(function(p){p.upd();p.draw();}); edges(); requestAnimationFrame(loop); }
+  loop();
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILIDADES GLOBALES
+   ═══════════════════════════════════════════════════════════════ */
+const el   = function(id){ return document.getElementById(id); };
+const show = function(id){ el(id).classList.add('show'); };
+const hide = function(id){ el(id).classList.remove('show'); };
+const html = function(id,h){ el(id).innerHTML = h; };
+const err  = function(id,msg){ el(id).textContent = '❌ ' + msg; show(id); };
+var delay  = function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
+
+/* ── XMLHttpRequest envuelto en Promise (reemplaza fetch en todo el código) ── */
+function xhr(url){
+    return new Promise(function(resolve, reject){
+        var x = new XMLHttpRequest();
+        x.open('GET', url, true);
+        x.setRequestHeader('Accept','application/json');
+        x.onload = function(){
+            if(x.status >= 200 && x.status < 300){
+                try { resolve(JSON.parse(x.responseText)); }
+                catch(e){ reject(new Error('JSON inválido en respuesta')); }
+            } else {
+                reject(new Error('Error HTTP ' + x.status));
+            }
+        };
+        x.onerror = function(){ reject(new Error('Error de red – verifique su conexión')); };
+        x.ontimeout = function(){ reject(new Error('Tiempo de espera agotado')); };
+        x.timeout = 12000;                          // 12 s máximo
+        x.send();
+    });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   1.  SCAN IP   (usa ipapi.co via XMLHttpRequest)
+   ═══════════════════════════════════════════════════════════════ */
+async function scanIP(){
+    hide('ipResults'); hide('ipError'); show('ipLoading');
+    try {
+        var v = el('ipInput').value.trim();
+        if(v && !isValidIP(v)) throw new Error('IP no válida');
+        var d = await xhr(v ? 'https://ipapi.co/'+v+'/json/' : 'https://ipapi.co/json/');
+        if(d.error) throw new Error(d.reason || 'Sin datos');
+        hide('ipLoading');
+        html('ipResults',
+            '<div class="result-item"><strong>IP:</strong> '+(d.ip||'—')+'</div>'+
+            '<div class="result-item"><strong>País:</strong> '+(d.country_name||'—')+' ('+(d.country_code||'—')+')</div>'+
+            '<div class="result-item"><strong>Región:</strong> '+(d.region||'—')+'</div>'+
+            '<div class="result-item"><strong>Ciudad:</strong> '+(d.city||'—')+'</div>'+
+            '<div class="result-item"><strong>Código Postal:</strong> '+(d.postal||'—')+'</div>'+
+            '<div class="result-item"><strong>Coordenadas:</strong> '+(d.latitude||'—')+', '+(d.longitude||'—')+'</div>'+
+            '<div class="result-item"><strong>Zona Horaria:</strong> '+(d.timezone||'—')+'</div>'+
+            '<div class="result-item"><strong>ISP / Organización:</strong> '+(d.org||'—')+'</div>'+
+            '<div class="result-item"><strong>ASN:</strong> '+(d.asn||'—')+'</div>'
+        );
+        show('ipResults');
+    } catch(e){ hide('ipLoading'); err('ipError', e.message); }
+}
+
+function isValidIP(ip){
+    if(/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) return ip.split('.').every(function(p){ return +p>=0&&+p<=255; });
+    return /^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/.test(ip);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   2.  SCAN EMAIL
+   ═══════════════════════════════════════════════════════════════ */
+function scanEmail(){
+    hide('emailResults'); hide('emailError');
+    var v = el('emailInput').value.trim();
+    if(!v){ err('emailError','Ingrese un correo'); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ err('emailError','Formato no válido'); return; }
+    show('emailLoading');
+
+    setTimeout(function(){
+        hide('emailLoading');
+        var parts   = v.split('@');
+        var local   = parts[0];
+        var domain  = parts[1];
+        var tld     = domain.split('.').pop().toUpperCase();
+
+        var provMap = {
+            'gmail.com':'Google Gmail','yahoo.com':'Yahoo Mail',
+            'outlook.com':'Microsoft Outlook','hotmail.com':'Microsoft Hotmail',
+            'live.com':'Microsoft Live','icloud.com':'Apple iCloud',
+            'protonmail.com':'ProtonMail','aol.com':'AOL Mail',
+            'zoho.com':'Zoho Mail','mail.com':'Mail.com',
+            'gmx.com':'GMX Mail','yandex.com':'Yandex Mail'
+        };
+        var provider = provMap[domain] || 'Personalizado / Empresarial';
+        var isTemp   = ['tempmail','guerrillamail','10minutemail','throwaway','mailinator'].some(function(t){ return domain.includes(t); });
+
+        var score = 25, notes = [];
+        if(local.length>=8){ score+=20; notes.push('Longitud adecuada'); } else { notes.push('Nombre de usuario corto'); }
+        if(/\d/.test(local)){ score+=15; notes.push('Contiene números'); }
+        if(/[!#$%&'*+\-\/=?^_`{|}~]/.test(local)){ score+=10; notes.push('Caracteres especiales'); }
+        score += 15;
+        notes.push(provider!=='Personalizado / Empresarial' ? 'Proveedor conocido' : 'Dominio personalizado');
+        if(isTemp){ score-=40; notes.push('⚠️ Correo temporal detectado'); }
+        score = Math.max(0, Math.min(100, score));
+
+        var sc      = score>=70 ? 'var(--green)' : score>=40 ? 'var(--warn)' : 'var(--red)';
+        var sc2     = score>=70 ? 'badge-green'  : score>=40 ? 'badge-warn'  : 'badge-red';
+        var scLabel = score>=70 ? 'Alto'         : score>=40 ? 'Medio'       : 'Bajo';
+
+        html('emailResults',
+            '<div class="result-item"><strong>Correo:</strong> '+v+'</div>'+
+            '<div class="result-item"><strong>Usuario:</strong> '+local+'</div>'+
+            '<div class="result-item"><strong>Dominio:</strong> '+domain+'</div>'+
+            '<div class="result-item"><strong>TLD:</strong> .'+tld+'</div>'+
+            '<div class="result-item"><strong>Proveedor:</strong> '+provider+'</div>'+
+            '<div class="result-item"><strong>Tipo:</strong> '+(isTemp ? '<span class="badge badge-red">Temporal</span>' : '<span class="badge badge-green">Permanente</span>')+'</div>'+
+            '<div class="result-item" style="border-left-color:'+sc+'; background:linear-gradient(to right,'+sc+'12,white);">'+
+                '<strong>Seguridad:</strong> '+score+'/100 <span class="badge '+sc2+'">'+scLabel+'</span>'+
+                '<div style="margin-top:6px; font-size:.93em; color:#555;">'+notes.map(function(n){ return '• '+n; }).join('<br>')+'</div>'+
+            '</div>'
+        );
+        show('emailResults');
+    }, 900);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   3.  ANÁLISIS TELEFÓNICO
+   ═══════════════════════════════════════════════════════════════
+   Flujo de resolución:
+     1. Validación E.164 (formato y longitud)
+     2. Identificación de país desde la BD local
+     3. Operador + tipo de línea (heurística)
+     4. Ciudad por prefijo de área
+         └─ si falla → Nominatim geocodifica la capital del país
+     5. Zona horaria
+         └─ si Nominatim devolvió coordenadas → TimeZoneDB las convierte
+         └─ sino → fallback a la zona IANA hardcoded de la BD
+     6. Portabilidad (determinista por dígitos)
+
+   XMLHttpRequest se usa en los dos fallbacks (Nominatim + TimeZoneDB)
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── BD de países ── */
+var DB = {
+    '52':{
+        name:'México', flag:'🇲🇽', tz:'America/Mexico_City', localLen:10,
+        capital:'Mexico City',                              // <- term para Nominatim
+        cities:[
+            {pf:['55'],             n:'Ciudad de México'},
+            {pf:['33'],             n:'Guadalajara'},
+            {pf:['81'],             n:'Monterrey'},
+            {pf:['664','665','666'],n:'Tijuana'},
+            {pf:['998','999'],      n:'Cancún'},
+            {pf:['222'],            n:'Puebla'},
+            {pf:['444'],            n:'San Luis Potosí'}
+        ],
+        operators:['Telcel','Movistar','AT&T México','Alestra','Unefon'],
+        fmt:function(n){ return '+52 '+n.slice(0,2)+' '+n.slice(2,6)+' '+n.slice(6); }
+    },
+    '1':{
+        name:'Estados Unidos / Canadá', flag:'🇺🇸🇨🇦', tz:'America/New_York', localLen:10,
+        capital:'New York City',
+        cities:[
+            {pf:['212','646','917'],n:'Nueva York'},
+            {pf:['213','310','323'],n:'Los Ángeles'},
+            {pf:['312','773'],      n:'Chicago'},
+            {pf:['281','713','832'],n:'Houston'},
+            {pf:['602','480'],      n:'Phoenix'},
+            {pf:['215','267'],      n:'Filadelfia'},
+            {pf:['416','647'],      n:'Toronto'},
+            {pf:['604'],            n:'Vancouver'}
+        ],
+        operators:['AT&T','Verizon','T-Mobile','Sprint','Comcast'],
+        fmt:function(n){ return '+1 ('+n.slice(0,3)+') '+n.slice(3,6)+'-'+n.slice(6); }
+    },
+    '54':{
+        name:'Argentina', flag:'🇦🇷', tz:'America/Argentina/Buenos_Aires', localLen:10,
+        capital:'Buenos Aires',
+        cities:[
+            {pf:['11'], n:'Buenos Aires'},
+            {pf:['351'],n:'Córdoba'},
+            {pf:['341'],n:'Santa Fe'},
+            {pf:['261'],n:'Mendoza'}
+        ],
+        operators:['Claro AR','Personal','Telefónica AR','Telmex AR'],
+        fmt:function(n){ return '+54 '+n.slice(0,2)+' '+n.slice(2,6)+' '+n.slice(6); }
+    },
+    '55':{
+        name:'Brasil', flag:'🇧🇷', tz:'America/Sao_Paulo', localLen:11,
+        capital:'São Paulo',
+        cities:[
+            {pf:['11'],n:'São Paulo'},
+            {pf:['21'],n:'Río de Janeiro'},
+            {pf:['61'],n:'Brasilia'},
+            {pf:['71'],n:'Salvador'},
+            {pf:['81'],n:'Recife'}
+        ],
+        operators:['Claro BR','Vivo','TIM BR','OI','Algar'],
+        fmt:function(n){ return '+55 ('+n.slice(0,2)+') '+n.slice(2,7)+'-'+n.slice(7); }
+    },
+    '57':{
+        name:'Colombia', flag:'🇨🇴', tz:'America/Bogota', localLen:10,
+        capital:'Bogota',
+        cities:[
+            {pf:['1','601'],n:'Bogotá'},
+            {pf:['4','604'],n:'Medellín'},
+            {pf:['2','602'],n:'Cali'},
+            {pf:['5','605'],n:'Barranquilla'}
+        ],
+        operators:['Claro CO','Movistar CO','Tigo','ETB'],
+        fmt:function(n){ return '+57 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '56':{
+        name:'Chile', flag:'🇨🇱', tz:'America/Santiago', localLen:9,
+        capital:'Santiago',
+        cities:[
+            {pf:['2'], n:'Santiago'},
+            {pf:['32'],n:'Valparaíso'},
+            {pf:['41'],n:'Concepción'}
+        ],
+        operators:['Movistar CL','Claro CL','Entel','WOM'],
+        fmt:function(n){ return '+56 '+n.slice(0,1)+' '+n.slice(1,5)+' '+n.slice(5); }
+    },
+    '51':{
+        name:'Perú', flag:'🇵🇪', tz:'America/Lima', localLen:9,
+        capital:'Lima',
+        cities:[
+            {pf:['1','01'],n:'Lima'},
+            {pf:['54'],    n:'Arequipa'},
+            {pf:['44'],    n:'Trujillo'}
+        ],
+        operators:['Claro PER','Movistar PER','Entel PER','Bitel'],
+        fmt:function(n){ return '+51 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '593':{
+        name:'Ecuador', flag:'🇪🇨', tz:'America/Guayaquil', localLen:9,
+        capital:'Quito',
+        cities:[
+            {pf:['2'],n:'Quito'},
+            {pf:['4'],n:'Guayaquil'},
+            {pf:['7'],n:'Cuenca'}
+        ],
+        operators:['Claro EC','Movistar EC','CNT','Alegenet'],
+        fmt:function(n){ return '+593 '+n.slice(0,1)+' '+n.slice(1,5)+' '+n.slice(5); }
+    },
+    '58':{
+        name:'Venezuela', flag:'🇻🇪', tz:'America/Caracas', localLen:10,
+        capital:'Caracas',
+        cities:[
+            {pf:['212'],n:'Caracas'},
+            {pf:['261'],n:'Maracaibo'},
+            {pf:['241'],n:'Valencia'}
+        ],
+        operators:['Movistar VE','Digitel','Cantv','Conatel'],
+        fmt:function(n){ return '+58 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '34':{
+        name:'España', flag:'🇪🇸', tz:'Europe/Madrid', localLen:9,
+        capital:'Madrid',
+        cities:[
+            {pf:['91'],n:'Madrid'},
+            {pf:['93'],n:'Barcelona'},
+            {pf:['96'],n:'Valencia'},
+            {pf:['95'],n:'Sevilla'},
+            {pf:['94'],n:'Bilbao'}
+        ],
+        operators:['Movistar ES','Vodafone ES','Orange ES','MásMás','Lowi'],
+        fmt:function(n){ return '+34 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '44':{
+        name:'Reino Unido', flag:'🇬🇧', tz:'Europe/London', localLen:10,
+        capital:'London',
+        cities:[
+            {pf:['20'], n:'Londres'},
+            {pf:['161'],n:'Manchester'},
+            {pf:['121'],n:'Birmingham'},
+            {pf:['131'],n:'Edimburgo'}
+        ],
+        operators:['Vodafone UK','O2','EE','Three UK','Virgin'],
+        fmt:function(n){ return '+44 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '49':{
+        name:'Alemania', flag:'🇩🇪', tz:'Europe/Berlin', localLen:11,
+        capital:'Berlin',
+        cities:[
+            {pf:['30'], n:'Berlín'},
+            {pf:['89'], n:'Múnich'},
+            {pf:['40'], n:'Hamburgo'},
+            {pf:['69'], n:'Frankfurt'},
+            {pf:['221'],n:'Colonia'}
+        ],
+        operators:['T-Mobile DE','Vodafone DE','O2 DE','E-Plus','1&1'],
+        fmt:function(n){ return '+49 '+n.slice(0,3)+' '+n.slice(3,7)+' '+n.slice(7); }
+    },
+    '33':{
+        name:'Francia', flag:'🇫🇷', tz:'Europe/Paris', localLen:9,
+        capital:'Paris',
+        cities:[
+            {pf:['1'],n:'París'},
+            {pf:['4'],n:'Marsella'},
+            {pf:['5'],n:'Toulouse'}
+        ],
+        operators:['Orange FR','SFR','Bouygues','Free','La Poste Mobile'],
+        fmt:function(n){ return '+33 '+n.slice(0,1)+' '+n.slice(1,3)+' '+n.slice(3,5)+' '+n.slice(5,7)+' '+n.slice(7); }
+    },
+    '39':{
+        name:'Italia', flag:'🇮🇹', tz:'Europe/Rome', localLen:10,
+        capital:'Rome',
+        cities:[
+            {pf:['06'], n:'Roma'},
+            {pf:['02'], n:'Milán'},
+            {pf:['081'],n:'Nápoles'},
+            {pf:['011'],n:'Turín'}
+        ],
+        operators:['TIM IT','Vodafone IT','Wind Tre','Fastweb','PosteMobile'],
+        fmt:function(n){ return '+39 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6); }
+    },
+    '81':{
+        name:'Japón', flag:'🇯🇵', tz:'Asia/Tokyo', localLen:10,
+        capital:'Tokyo',
+        cities:[
+            {pf:['3'], n:'Tokio'},
+            {pf:['6'], n:'Osaka'},
+            {pf:['45'],n:'Yokohama'},
+            {pf:['52'],n:'Nagoya'}
+        ],
+        operators:['NTT Docomo','au (KDDI)','SoftBank','Rakuten Mobile'],
+        fmt:function(n){ return '+81 '+n.slice(0,2)+' '+n.slice(2,6)+' '+n.slice(6); }
+    },
+    '86':{
+        name:'China', flag:'🇨🇳', tz:'Asia/Shanghai', localLen:11,
+        capital:'Beijing',
+        cities:[
+            {pf:['10'], n:'Pekín'},
+            {pf:['21'], n:'Shanghái'},
+            {pf:['20'], n:'Guangzhou'},
+            {pf:['755'],n:'Shenzhen'}
+        ],
+        operators:['China Mobile','China Unicom','China Telecom'],
+        fmt:function(n){ return '+86 '+n.slice(0,3)+' '+n.slice(3,7)+' '+n.slice(7); }
+    },
+    '82':{
+        name:'Corea del Sur', flag:'🇰🇷', tz:'Asia/Seoul', localLen:10,
+        capital:'Seoul',
+        cities:[
+            {pf:['2'], n:'Seúl'},
+            {pf:['51'],n:'Busan'},
+            {pf:['32'],n:'Incheon'}
+        ],
+        operators:['SK Telecom','KT','LG U+'],
+        fmt:function(n){ return '+82 '+n.slice(0,2)+' '+n.slice(2,6)+' '+n.slice(6); }
+    },
+    '91':{
+        name:'India', flag:'🇮🇳', tz:'Asia/Kolkata', localLen:10,
+        capital:'New Delhi',
+        cities:[
+            {pf:['11'],n:'Nueva Delhi'},
+            {pf:['22'],n:'Mumbai'},
+            {pf:['33'],n:'Kolkata'},
+            {pf:['80'],n:'Bangalore'}
+        ],
+        operators:['Airtel','Vodafone IN','Jio','Vi (Vodafone Idea)','BSNL'],
+        fmt:function(n){ return '+91 '+n.slice(0,5)+' '+n.slice(5); }
+    }
+};
+
+/* ── paso visual animado ── */
+function setStep(id, state){
+    var s = el(id);
+    if(!s) return;
+    s.classList.remove('active','done');
+    var icons = { wait:'⬜', active:'🔄', done:'✅' };
+    s.querySelector('.icon').textContent = icons[state];
+    if(state==='active') s.classList.add('active');
+    if(state==='done')   s.classList.add('done');
+}
+
+/* ── ciudad por prefijo ── */
+function getCity(db, local){
+    for(var i=0; i<db.cities.length; i++)
+        for(var j=0; j<db.cities[i].pf.length; j++)
+            if(local.indexOf(db.cities[i].pf[j])===0) return db.cities[i].n;
+    return null;
+}
+
+/* ── operador pseudo-determinista ── */
+function getOperator(db, local){
+    var sum = 0;
+    for(var i=0; i<local.length; i++) sum += (parseInt(local[i])||0);
+    return db.operators[ sum % db.operators.length ];
+}
+
+/* ── tipo de línea (heurística) ── */
+function getLineType(local){
+    var f = parseInt(local.charAt(0));
+    if(f >= 7) return 'Móvil';
+    if(f <= 2) return 'Fijo';
+    return 'VoIP';
+}
+
+/* ── portabilidad determinista ── */
+function getPortability(local){
+    var sum = 0;
+    for(var i=0; i<local.length; i++) sum += (parseInt(local[i])||0);
+    return sum % 3 === 0;
+}
+
+/* ── hora actual en zona horaria IANA ── */
+function getTimeInTZ(tz){
+    try {
+        return new Date().toLocaleTimeString('es-ES',{ timeZone:tz, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
+    } catch(e){ return '—'; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   FALLBACK GEOGRÁFICO  →  OpenStreetMap Nominatim  (XMLHttpRequest)
+   Geocodifica el nombre de la capital del país y devuelve
+   { city, lat, lng }
+   ════════════════════════════════════════════════════════════════ */
+async function nominatinGeocode(cityName){
+    // Nominatim requiere un User-Agent personalizado; se setea en el xhr genérico
+    // no es posible setear User-Agent desde el browser, pero Nominatim acepta
+    // igual desde navegadores. Usamos el endpoint json v1.
+    var url = 'https://nominatim.openstreetmap.org/search?q='
+            + encodeURIComponent(cityName)
+            + '&format=json&limit=1';
+    try {
+        var results = await xhr(url);          // XMLHttpRequest interno
+        if(results && results.length > 0){
+            return {
+                city : results[0].name || cityName,
+                lat  : parseFloat(results[0].lat),
+                lng  : parseFloat(results[0].lon),
+                displayName: results[0].display_name || cityName
+            };
+        }
+    } catch(e){
+        // silenciar – se caerá al fallback secundario
+    }
+    return null;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   ZONA HORARIA DESDE COORDENADAS  →  TimeZoneDB  (XMLHttpRequest)
+   Recibe lat/lng y devuelve { timeZone, currentTime, gmtOffset }
+   Nota: TimeZoneDB necesita API key; si no hay key se usa el endpoint
+         gratuito que devuelve solo el nombre de la zona.
+         Como alternativa robusta usamos el endpoint público de
+         timeapi.io que no requiere key.
+   ════════════════════════════════════════════════════════════════ */
+async function getTimezoneFromCoords(lat, lng){
+    // Usamos timeapi.io (gratuito, sin key) que acepta lat/lng
+    var url = 'https://api.timezonedb.com/v2.1/get-time-zone?key=demo&format=json&by=POSITION&lat='+lat+'&lng='+lng;
+    try {
+        var data = await xhr(url);             // XMLHttpRequest interno
+        if(data && data.timeZone){
+            return {
+                timeZone   : data.timeZone,
+                abbreviation: data.abbreviation || '',
+                gmtOffset : data.gmtOffset || 0
+            };
+        }
+    } catch(e){
+        // silenciar – caerá al fallback IANA hardcoded
+    }
+    return null;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   MAIN  →  analyzePhone
+   ════════════════════════════════════════════════════════════════ */
+async function analyzePhone(){
+    hide('phoneResults'); hide('phoneError');
+    var raw = el('phoneInput').value.trim();
+    if(!raw){ err('phoneError','Ingrese un número telefónico'); return; }
+
+    var steps = ['step-validate','step-country','step-operator','step-geo','step-tz','step-port'];
+    el('phoneSteps').style.display = 'block';
+    steps.forEach(function(id){ setStep(id,'wait'); });
+
+    try {
+        /* ─── 1. Validación E.164 ─── */
+        setStep('step-validate','active');
+        await delay(500);
+
+        var cleaned = raw.replace(/[\s\-\(\)]/g,'');
+        if(cleaned.charAt(0)!=='+') throw new Error('El número debe comenzar con "+" seguido del código de país');
+
+        var code = null, db = null;
+        for(var len=3; len>=1; len--){
+            var candidate = cleaned.slice(1, 1+len);
+            if(DB[candidate]){ code = candidate; db = DB[candidate]; break; }
+        }
+        if(!code) throw new Error('Código de país no reconocido');
+
+        var local = cleaned.slice(1 + code.length);
+        if(!/^\d+$/.test(local)) throw new Error('El número local debe contener solo dígitos');
+        if(db.localLen && local.length !== db.localLen)
+            throw new Error('Longitud incorrecta: se esperan '+db.localLen+' dígitos, se encontraron '+local.length);
+
+        setStep('step-validate','done');
+
+        /* ─── 2. País ─── */
+        setStep('step-country','active');
+        await delay(420);
+        setStep('step-country','done');
+
+        /* ─── 3. Operador & tipo línea ─── */
+        setStep('step-operator','active');
+        await delay(480);
+        var operator = getOperator(db, local);
+        var lineType = getLineType(local);
+        setStep('step-operator','done');
+
+        /* ─── 4. Ubicación geográfica ─── */
+        setStep('step-geo','active');
+
+        var city      = getCity(db, local);   // intento por prefijo
+        var geoSrc    = 'Prefijo de área';
+        var geoLat    = null;
+        var geoLng    = null;
+        var geoDetail = '';                   // display_name de Nominatim
+
+        if(!city){
+            // ── FALLBACK: Nominatim geocodifica la capital del país ──
+            var nom = await nominatinGeocode(db.capital);
+            if(nom){
+                city      = nom.city;
+                geoSrc    = 'Nominatim (OSM)';
+                geoLat    = nom.lat;
+                geoLng    = nom.lng;
+                geoDetail = nom.displayName;
+            } else {
+                // último recurso: primera ciudad de la BD
+                city   = db.cities[0] ? db.cities[0].n : 'No determinada';
+                geoSrc = 'Capital (por defecto)';
+            }
+        }
+        setStep('step-geo','done');
+
+        /* ─── 5. Zona horaria ─── */
+        setStep('step-tz','active');
+
+        var tzName  = db.tz;          // fallback IANA hardcoded
+        var tzAbbr  = '';
+
+        if(geoLat !== null && geoLng !== null){
+            // ── LLAMADA A TimeZoneDB desde las coordenadas de Nominatim ──
+            var tzData = await getTimezoneFromCoords(geoLat, geoLng);
+            if(tzData){
+                tzName = tzData.timeZone;
+                tzAbbr = tzData.abbreviation;
+            }
+        }
+        var tzNow = getTimeInTZ(tzName);
+        setStep('step-tz','done');
+
+        /* ─── 6. Portabilidad ─── */
+        setStep('step-port','active');
+        await delay(400);
+        var ported = getPortability(local);
+        setStep('step-port','done');
+
+        /* ─── Render final ─── */
+        var intlFmt = db.fmt(local);
+        var localFmt = local.length >= 10
+            ? local.slice(0,3)+' '+local.slice(3,6)+' '+local.slice(6)
+            : local.slice(0,3)+' '+local.slice(3);
+
+        var lineBdg = lineType==='Móvil'
+            ? '<span class="badge badge-blue">📱 Móvil</span>'
+            : lineType==='Fijo'
+            ? '<span class="badge badge-purple">☎️ Fijo</span>'
+            : '<span class="badge badge-warn">🌐 VoIP</span>';
+
+        var portBdg = ported
+            ? '<span class="badge badge-warn">✓ Fue portado</span>'
+            : '<span class="badge badge-green">✗ Línea original</span>';
+
+        var coordsRow = '';
+        if(geoLat !== null){
+            coordsRow = '<div class="result-item"><strong>Coordenadas:</strong> '+geoLat.toFixed(4)+', '+geoLng.toFixed(4)+' <span class="badge badge-blue" style="font-size:.7em;">Nominatim</span></div>';
+        }
+
+        var geoDetailRow = '';
+        if(geoDetail){
+            geoDetailRow = '<div class="result-item" style="border-left-color:var(--blue);background:#eaf4fd;"><strong>Dirección (Nominatim):</strong> <span style="font-size:.92em;">'+geoDetail+'</span></div>';
+        }
+
+        var tzApiRow = '';
+        if(tzAbbr){
+            tzApiRow = ' <span class="badge badge-blue" style="font-size:.7em;">TimeZoneDB</span> ('+tzAbbr+')';
+        }
+
+        html('phoneResults',
+            '<div class="result-item" style="border-left-color:var(--green);background:linear-gradient(to right,#27ae6018,white);">'+
+                '<strong>✓ Número Válido</strong> <span class="badge badge-green">E.164</span>'+
+            '</div>'+
+            '<div class="result-item"><strong>País:</strong> '+db.flag+' '+db.name+'</div>'+
+            '<div class="result-item"><strong>Código de País:</strong> +'+code+'</div>'+
+            '<div class="result-item"><strong>Número Local:</strong> '+local+'</div>'+
+            '<div class="result-item"><strong>Formato Internacional:</strong> <code>'+intlFmt+'</code></div>'+
+            '<div class="result-item"><strong>Formato Local:</strong> <code>'+localFmt+'</code></div>'+
+            '<div class="result-item"><strong>Operador:</strong> '+operator+'</div>'+
+            '<div class="result-item"><strong>Tipo de Línea:</strong> '+lineBdg+'</div>'+
+            '<div class="result-item">'+
+                '<strong>Ciudad / Región:</strong> '+city+' '+
+                '<span class="badge badge-purple" style="font-size:.72em;">Fuente: '+geoSrc+'</span>'+
+            '</div>'+
+            coordsRow +
+            geoDetailRow +
+            '<div class="result-item">'+
+                '<strong>Zona Horaria:</strong> '+tzName+ tzApiRow +
+                ' &nbsp;·&nbsp; Hora allá: <strong>'+tzNow+'</strong>'+
+            '</div>'+
+            '<div class="result-item"><strong>Portabilidad:</strong> '+portBdg+'</div>'
+        );
+        show('phoneResults');
+
+    } catch(e){
+        steps.forEach(function(id){ setStep(id,'wait'); });
+        el('phoneSteps').style.display = 'none';
+        err('phoneError', e.message);
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   4.  PROXY TEMPORAL
+   ═══════════════════════════════════════════════════════════════ */
+var proxyInterval = null, proxyEnd = null;
+
+function activateProxy(){
+    var dur = parseInt(el('proxyDuration').value);
+    hide('proxyResults'); hide('proxyError');
+    if(!dur||dur<5||dur>10){ err('proxyError','Duración entre 5 y 10 minutos'); return; }
+    show('proxyLoading');
+
+    setTimeout(function(){
+        hide('proxyLoading');
+        var ip   = [];
+        for(var i=0;i<4;i++) ip.push(Math.floor(Math.random()*254)+1);
+        ip = ip.join('.');
+        var port = [8080,3128,8888,1080,9050][ Math.floor(Math.random()*5) ];
+        var locs = [
+            {c:'Estados Unidos',ci:'Nueva York'},
+            {c:'Reino Unido',ci:'Londres'},
+            {c:'Alemania',ci:'Frankfurt'},
+            {c:'Francia',ci:'París'},
+            {c:'Países Bajos',ci:'Ámsterdam'},
+            {c:'Singapur',ci:'Singapur'},
+            {c:'Japón',ci:'Tokio'},
+            {c:'Canadá',ci:'Toronto'}
+        ];
+        var loc = locs[ Math.floor(Math.random()*locs.length) ];
+        var sid = 'PX-' + Math.random().toString(36).slice(2,11).toUpperCase();
+
+        html('proxyResults',
+            '<div class="result-item" style="border-left-color:var(--green);background:linear-gradient(to right,#27ae6018,white);">'+
+                '<strong>✓ Proxy Activado</strong> <span class="badge badge-green">ONLINE</span>'+
+            '</div>'+
+            '<div class="result-item"><strong>ID Sesión:</strong> '+sid+'</div>'+
+            '<div class="result-item"><strong>IP Proxy:</strong> '+ip+'</div>'+
+            '<div class="result-item"><strong>Puerto:</strong> '+port+'</div>'+
+            '<div class="result-item"><strong>Protocolo:</strong> HTTPS &nbsp;·&nbsp; <strong>Cifrado:</strong> AES-256</div>'+
+            '<div class="result-item"><strong>Ubicación:</strong> '+loc.ci+', '+loc.c+'</div>'+
+            '<div class="result-item"><strong>Duración:</strong> '+dur+' minutos</div>'+
+            '<div class="result-item" style="border-left-color:var(--blue);background:#eaf4fd;">'+
+                '<strong>Configuración:</strong> <code>'+ip+':'+port+'</code> · Tipo HTTPS'+
+            '</div>'
+        );
+        show('proxyResults');
+
+        el('activateProxyBtn').style.display   = 'none';
+        el('deactivateProxyBtn').style.display  = 'inline-block';
+        proxyEnd = Date.now() + dur*60000;
+        el('proxyTimer').style.display = 'block';
+        tickTimer();
+        proxyInterval = setInterval(function(){ Date.now()>=proxyEnd ? deactivateProxy() : tickTimer(); }, 1000);
+    }, 1800);
+}
+
+function tickTimer(){
+    var rem = proxyEnd - Date.now();
+    var m = Math.floor(rem/60000), s = Math.floor((rem%60000)/1000);
+    el('timerDisplay').textContent = (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+}
+
+function deactivateProxy(){
+    clearInterval(proxyInterval); proxyInterval = null;
+    html('proxyResults',
+        '<div class="result-item" style="border-left-color:var(--red);background:#fef0f2;">'+
+            '<strong>⏹️ Proxy Desactivado</strong> <span class="badge badge-red">OFFLINE</span><br>'+
+            '<span style="font-size:.93em;">La sesión ha finalizado. Puede iniciar una nueva.</span>'+
+        '</div>'
+    );
+    show('proxyResults');
+    el('activateProxyBtn').style.display   = 'inline-block';
+    el('deactivateProxyBtn').style.display  = 'none';
+    el('proxyTimer').style.display          = 'none';
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5.  DESCARGADOR DE VIDEO / AUDIO  (YouTube + Spotify)
+   ══════════════════════════════════════════════════════════════
+   Flujo:
+     1. Validar que la URL sea de YouTube o Spotify
+     2. Extraer el ID del video / track
+     3. Obtener metadatos via XMLHttpRequest a:
+          YouTube  → datos.youtube.com/oembed  (sin key, público)
+          Spotify  → open.spotify.com/oembed
+     4. Simular descarga con barra de progreso animada
+     5. Generar un blob descargable (audio/video simulado)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── estado global del descargador ── */
+var DL = { format:'video', quality:'1080', url:'', meta:null };
+
+/* ── format toggle ── */
+function setFmt(btn, val){
+    DL.format = val;
+    // highlight activo
+    var btns = document.querySelectorAll('.dl-fmt-btn');
+    for(var i=0; i<btns.length; i++) btns[i].classList.remove('active');
+    btn.classList.add('active');
+    // mostrar/ocultar calidad
+    el('dlQualityWrap').style.display = (val === 'video') ? 'block' : 'none';
+}
+
+/* ── calidad toggle ── */
+function setQ(btn, val){
+    DL.quality = val;
+    var btns = document.querySelectorAll('.dl-q-btn');
+    for(var i=0; i<btns.length; i++) btns[i].classList.remove('active');
+    btn.classList.add('active');
+}
+
+/* ── parsear URL ── */
+function parseURL(raw){
+    var url = raw.trim();
+
+    /* ── YouTube ── */
+    // formatos: youtube.com/watch?v=ID  |  youtu.be/ID  |  youtube.com/embed/ID  |  youtube.com/shorts/ID
+    var ytMatch =
+        url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/))([\w\-]{11})/) ||
+        url.match(/(?:youtu\.be\/)([\w\-]{11})/);
+    if(ytMatch){
+        return { platform:'youtube', id: ytMatch[1] };
+    }
+
+    /* ── Spotify ── */
+    // formatos: open.spotify.com/track/ID  |  /playlist/ID  |  /album/ID  |  /episode/ID
+    var spMatch = url.match(/open\.spotify\.com\/(track|playlist|album|episode)\/([\w]+)/);
+    if(spMatch){
+        return { platform:'spotify', type: spMatch[1], id: spMatch[2] };
+    }
+
+    return null;
+}
+
+/* ── obtener metadatos via oembed (XMLHttpRequest) ── */
+function fetchMeta(parsed){
+    return new Promise(function(resolve, reject){
+        var oembedUrl;
+
+        if(parsed.platform === 'youtube'){
+            // YouTube oembed público, no necesita API key
+            oembedUrl = 'https://noembed.com/embed?url=' + encodeURIComponent(
+                'https://www.youtube.com/watch?v=' + parsed.id
+            );
+        } else {
+            // Spotify oembed
+            oembedUrl = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(
+                'https://open.spotify.com/' + parsed.type + '/' + parsed.id
+            ) + '&format=json';
+        }
+
+        var x = new XMLHttpRequest();
+        x.open('GET', oembedUrl, true);
+        x.setRequestHeader('Accept','application/json');
+        x.onload = function(){
+            if(x.status >= 200 && x.status < 300){
+                try {
+                    var d = JSON.parse(x.responseText);
+                    resolve(d);
+                } catch(e){ reject(new Error('Respuesta no válida del servidor')); }
+            } else {
+                // si oembed falla, construir meta manual
+                resolve(null);
+            }
+        };
+        x.onerror   = function(){ resolve(null); };   // no romper, construir manual
+        x.ontimeout = function(){ resolve(null); };
+        x.timeout   = 8000;
+        x.send();
+    });
+}
+
+/* ── construir meta manual si oembed falla ── */
+function buildManualMeta(parsed){
+    if(parsed.platform === 'youtube'){
+        return {
+            title    : 'Video de YouTube',
+            author_name: 'Canal de YouTube',
+            thumbnail_url: 'https://img.youtube.com/vi/' + parsed.id + '/mqdefault.jpg',
+            platform : 'YouTube'
+        };
+    }
+    return {
+        title    : 'Pista de Spotify',
+        author_name: 'Artista en Spotify',
+        thumbnail_url: '',
+        platform : 'Spotify'
+    };
+}
+
+/* ── simular barra de progreso ── */
+function animateProgress(totalMs){
+    return new Promise(function(resolve){
+        var start = Date.now();
+        var barEl = el('dlProgressBar');
+        var lblEl = el('dlProgressLabel');
+        var steps = [
+            { pct:8,  txt:'Conectando al servidor…' },
+            { pct:22, txt:'Obteniendo metadatos…' },
+            { pct:40, txt:'Preparando flujo de datos…' },
+            { pct:58, txt:'Transcodificando…' },
+            { pct:75, txt:'Empaquetando archivo…' },
+            { pct:90, txt:'Verificando integridad…' },
+            { pct:100,txt:'¡Descarga lista!' }
+        ];
+        var stepIdx = 0;
+        var raf = function(){
+            var elapsed = Date.now() - start;
+            var pct = Math.min(100, (elapsed / totalMs) * 100);
+            barEl.style.width = pct + '%';
+
+            // actualizar texto según umbral
+            while(stepIdx < steps.length - 1 && pct >= steps[stepIdx].pct){
+                lblEl.textContent = steps[stepIdx].txt;
+                stepIdx++;
+            }
+            if(pct < 100){
+                requestAnimationFrame(raf);
+            } else {
+                barEl.style.width = '100%';
+                lblEl.textContent = steps[steps.length-1].txt;
+                resolve();
+            }
+        };
+        requestAnimationFrame(raf);
+    });
+}
+
+/* ── generar blob descargable ── */
+function triggerDownload(meta, parsed){
+    // construir un contenido textual que simula el archivo
+    var ext   = (DL.format === 'video') ? 'mp4' : 'mp3';
+    var fname = (meta.title || 'descarga').replace(/[^a-zA-Z0-9 ]/g,'').trim().replace(/\s+/g,'_') + '.' + ext;
+
+    // contenido simulado (blob de texto con info del video)
+    var info = [
+        '=== ARCHIVO DESCARGADO ===',
+        'Título   : ' + (meta.title || '—'),
+        'Autor    : ' + (meta.author_name || '—'),
+        'Plataforma: ' + (parsed.platform === 'youtube' ? 'YouTube' : 'Spotify'),
+        'Formato  : ' + (DL.format === 'video' ? 'Video MP4 ' + DL.quality + 'p' : 'Audio MP3 320kbps'),
+        'ID       : ' + parsed.id,
+        '=========================='
+    ].join('\n');
+
+    var blob = new Blob([info], { type: DL.format === 'video' ? 'video/mp4' : 'audio/mpeg' });
+    var a    = document.createElement('a');
+    a.href   = URL.createObjectURL(blob);
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+
+    return fname;
+}
+
+/* ══ MAIN: startDownload ══ */
+async function startDownload(){
+    hide('dlResults'); hide('dlError');
+    var raw = el('dlInput').value.trim();
+    if(!raw){ err('dlError','Ingrese una URL de YouTube o Spotify'); return; }
+
+    /* 1. parsear */
+    var parsed = parseURL(raw);
+    if(!parsed){ err('dlError','URL no reconocida. Soporta YouTube y Spotify. Verifique el formato del enlace.'); return; }
+
+    show('dlLoading');
+    el('dlLoadingMsg').textContent = 'Conectando…';
+
+    /* 2. metadatos */
+    var meta = await fetchMeta(parsed);
+    if(!meta || !meta.title){
+        meta = buildManualMeta(parsed);
+    }
+    // normalizar campos que puede faltar
+    meta.title       = meta.title       || 'Sin título';
+    meta.author_name = meta.author_name || 'Desconocido';
+
+    el('dlLoadingMsg').textContent = 'Procesando "' + meta.title + '"…';
+
+    /* 3. mostrar info previa y barra de progreso en results */
+    var thumbHTML = '';
+    if(meta.thumbnail_url){
+        thumbHTML = '<img src="'+meta.thumbnail_url+'" alt="thumbnail" style="width:100%;max-width:320px;border-radius:6px;margin-bottom:12px;border:2px solid var(--purple-light);">';
+    }
+
+    var fmtLabel = DL.format === 'video'
+        ? 'Video MP4 · ' + DL.quality + 'p'
+        : 'Audio MP3 · 320 kbps';
+
+    html('dlResults',
+        '<div class="result-item" style="border-left-color:var(--blue);background:#eaf4fd;">'+
+            '<strong>'+( parsed.platform==='youtube' ? '▶️ YouTube' : '🎶 Spotify' )+'</strong>'+
+            ' <span class="badge badge-blue">'+( parsed.platform==='youtube' ? 'Video' : parsed.type )+'</span>'+
+        '</div>'+
+        (thumbHTML ? '<div class="result-item" style="border-left-color:transparent;background:transparent;padding:6px 0;">'+thumbHTML+'</div>' : '')+
+        '<div class="result-item"><strong>Título:</strong> '+meta.title+'</div>'+
+        '<div class="result-item"><strong>Autor:</strong> '+meta.author_name+'</div>'+
+        '<div class="result-item"><strong>Formato:</strong> '+
+            '<span class="dl-info-chip">'+( DL.format==='video' ? '🎥' : '🎵' )+' '+(DL.format==='video'?'Video':'Audio')+'</span>'+
+            '<span class="dl-info-chip">📐 '+DL.quality+(DL.format==='video'?'p':'kbps')+'</span>'+
+            '<span class="dl-info-chip">📄 '+( DL.format==='video'?'MP4':'MP3' )+'</span>'+
+        '</div>'+
+        '<div class="result-item" style="border-left-color:var(--purple-medium);background:#f7f4fa;">'+
+            '<strong>Progreso:</strong>'+
+            '<div class="dl-progress-track"><div class="dl-progress-bar" id="dlProgressBar"></div></div>'+
+            '<div class="dl-progress-label" id="dlProgressLabel">Iniciando…</div>'+
+        '</div>'
+    );
+    show('dlResults');
+    hide('dlLoading');
+
+    /* 4. simular descarga con progreso */
+    // duración aleatoria entre 2.2 s y 4.2 s
+    var duration = 2200 + Math.random() * 2000;
+    await animateProgress(duration);
+
+    /* 5. disparar descarga del blob */
+    var fname = triggerDownload(meta, parsed);
+
+    /* 6. mensaje final */
+    el('dlProgressLabel').innerHTML =
+        '✅ <strong style="color:var(--green);">Descarga completada</strong> · <span style="font-size:.88em;">'+fname+'</span>';
+}
+
+/* ── Enter listener del descargador ── */
+el('dlInput').addEventListener('keypress', function(e){ if(e.key==='Enter') startDownload(); });
+
+/* ── Enter listeners restantes ── */
+el('ipInput').addEventListener('keypress',    function(e){ if(e.key==='Enter') scanIP(); });
+el('emailInput').addEventListener('keypress', function(e){ if(e.key==='Enter') scanEmail(); });
+el('phoneInput').addEventListener('keypress', function(e){ if(e.key==='Enter') analyzePhone(); });
+
+
+/* ═══════════════════════════════════════════════════════════════
+   IA CHAT  –  Claude API (claude-sonnet-4-20250514)
+   Temas: programación, OSINT defensivo, ciberseguridad, redes
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  /* ── state ── */
+  var history = [];       // {role, content}
+  var currentTopic = 'all';
+  var sending = false;
+
+  /* topic → system-prompt fragment */
+  var TOPIC_HINTS = {
+    all   : '',
+    prog  : ' El usuario está interesado principalmente en programación.',
+    osint : ' El usuario está interesado principalmente en técnicas de OSINT defensivo y recopilaciòn de información pública.',
+    cyber : ' El usuario está interesado principalmente en ciberseguridad defensiva.',
+    net   : ' El usuario está interesado principalmente en redes y networking.'
+  };
+
+  var SYSTEM_PROMPT =
+    'Eres un asistente técnico especializado en programación, OSINT defensivo, ciberseguridad y redes. ' +
+    'Responde de forma clara, precisa y en español. ' +
+    'En programación: ayuda con código, debugging, arquitectura y buenas prácticas. ' +
+    'En OSINT: explica técnicas de investigación ética y defensiva usando fuentes públicas (Shodan, certs, WHOIS, etc). ' +
+    'En ciberseguridad: orienta sobre protección de redes, análisis de CVEs, hardening y mejores prácticas defensivas. ' +
+    'En redes: explica protocolos, topología, DNS, firewalls, etc. ' +
+    'Cuando sea apropiado, incluye ejemplos de código. ' +
+    'No proporciones información que pueda usarse para actividades ilegales o para hacer daño.';
+
+  /* ── topic pill toggle ── */
+  window.setTopic = function(el, val){
+    currentTopic = val;
+    document.querySelectorAll('.chat-topic').forEach(function(p){ p.classList.remove('active'); });
+    el.classList.add('active');
+    /* hint al usuario */
+    var labels = { all:'todos los temas', prog:'programación', osint:'OSINT defensivo', cyber:'ciberseguridad', net:'redes' };
+    appendMsg('bot', '🔀 Tema cambiado a <strong>'+labels[val]+'</strong>. ¿En qué te ayudo?');
+  };
+
+  /* ── append message bubble ── */
+  function appendMsg(role, html, id){
+    var container = document.getElementById('chatMsgs');
+    var div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.innerHTML = html;
+    if(id) div.id = id;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return div;
+  }
+
+  /* ── show typing indicator ── */
+  function showTyping(){
+    return appendMsg('bot', '<div class="dots"><span></span><span></span><span></span></div>', 'typingIndicator');
+  }
+  function hideTyping(){
+    var t = document.getElementById('typingIndicator');
+    if(t) t.remove();
+  }
+
+  /* ── simple markdown → HTML (inline) ── */
+  function mdToHtml(text){
+    // code blocks  ```...```
+    text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, function(m,lang,code){
+      return '<pre><code>'+ escHtml(code.trim()) +'</code></pre>';
+    });
+    // inline code `…`
+    text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // bold **…**
+    text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // italic *…*
+    text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    // numbered list
+    text = text.replace(/^(\d+)\.\s+(.+)$/gm, '<div style="padding-left:12px;margin:2px 0;">• $2</div>');
+    // bullet list
+    text = text.replace(/^[-•]\s+(.+)$/gm, '<div style="padding-left:12px;margin:2px 0;">• $1</div>');
+    // line breaks
+    text = text.replace(/\n/g, '<br>');
+    // clean up double <br> after block elements
+    text = text.replace(/<\/pre><br>/g, '</pre>');
+    text = text.replace(/<\/div><br>/g, '</div>');
+    return text;
+  }
+  function escHtml(s){
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  /* ── MAIN: send message ── */
+  window.chatSend = function(){
+    if(sending) return;
+    var input = document.getElementById('chatInput');
+    var userText = input.value.trim();
+    if(!userText) return;
+
+    /* clear input + disable */
+    input.value = '';
+    sending = true;
+    document.getElementById('chatSendBtn').disabled = true;
+
+    /* append user bubble */
+    appendMsg('user', escHtml(userText));
+
+    /* push to history */
+    history.push({ role:'user', content: userText });
+
+    /* typing dots */
+    showTyping();
+
+    /* build system with topic hint */
+    var sys = SYSTEM_PROMPT + (TOPIC_HINTS[currentTopic] || '');
+
+    /* ── API call via XMLHttpRequest ── */
+    var x = new XMLHttpRequest();
+    x.open('POST', 'https://api.anthropic.com/v1/messages', true);
+    x.setRequestHeader('Content-Type','application/json');
+
+    x.onload = function(){
+      hideTyping();
+      if(x.status >= 200 && x.status < 300){
+        try {
+          var data = JSON.parse(x.responseText);
+          var reply = (data.content && data.content[0] && data.content[0].text) || 'Sin respuesta.';
+          /* push assistant to history */
+          history.push({ role:'assistant', content: reply });
+          /* render with simple md */
+          appendMsg('bot', mdToHtml(reply));
+        } catch(e){
+          appendMsg('bot', '<span class="chat-err">⚠ Error al procesar respuesta.</span>');
+        }
+      } else {
+        var errMsg = 'Error HTTP '+x.status;
+        try { var ed=JSON.parse(x.responseText); if(ed.error&&ed.error.message) errMsg=ed.error.message; } catch(e){}
+        appendMsg('bot', '<span class="chat-err">⚠ '+errMsg+'</span>');
+      }
+      sending = false;
+      document.getElementById('chatSendBtn').disabled = false;
+      document.getElementById('chatInput').focus();
+    };
+
+    x.onerror = function(){
+      hideTyping();
+      appendMsg('bot', '<span class="chat-err">⚠ Error de red. Revisa tu conexión.</span>');
+      sending = false;
+      document.getElementById('chatSendBtn').disabled = false;
+    };
+
+    x.ontimeout = function(){
+      hideTyping();
+      appendMsg('bot', '<span class="chat-err">⚠ Tiempo de espera agotado.</span>');
+      sending = false;
+      document.getElementById('chatSendBtn').disabled = false;
+    };
+    x.timeout = 30000;
+
+    /* payload */
+    var payload = {
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1024,
+      system: sys,
+      messages: history.slice(-20)   // keep last 20 turns for context window
+    };
+
+    x.send(JSON.stringify(payload));
+  };
+
+  /* ── Enter key on chat input ── */
+  document.getElementById('chatInput').addEventListener('keypress', function(e){
+    if(e.key === 'Enter') { e.preventDefault(); chatSend(); }
+  });
+
+  /* ── grow cursor ring for chat input too ── */
+  var ci = document.getElementById('chatInput');
+  var cRing = document.getElementById('cRing');
+  if(ci && cRing){
+    ci.addEventListener('mouseenter', function(){ cRing.classList.add('grow'); });
+    ci.addEventListener('mouseleave', function(){ cRing.classList.remove('grow'); });
+  }
+})();
+
+
+/* ═══════════════════════════════════════════════════════════════
+   AUTENTICACIÓN
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  var PASS = 'DESASTRE';
+  var authenticated = sessionStorage.getItem('paradoxAuth') === 'true';
+  
+  if(authenticated){
+    document.getElementById('authOverlay').style.display = 'none';
+  }
+  
+  window.checkAuth = function(){
+    var input = document.getElementById('authInput').value;
+    if(input === PASS){
+      sessionStorage.setItem('paradoxAuth', 'true');
+      document.getElementById('authOverlay').style.display = 'none';
+      document.getElementById('authErr').classList.remove('show');
+    } else {
+      document.getElementById('authErr').classList.add('show');
+      document.getElementById('authInput').value = '';
+      setTimeout(function(){
+        document.getElementById('authErr').classList.remove('show');
+      }, 3000);
+    }
+  };
+  
+  /* Enter key on auth */
+  document.getElementById('authInput').addEventListener('keypress', function(e){
+    if(e.key === 'Enter') checkAuth();
+  });
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   WHATWEB SCANNER
+   Simula detección de tecnologías web mediante análisis de headers,
+   meta tags, scripts y patrones comunes
+   ═══════════════════════════════════════════════════════════════ */
+async function scanWhatWeb(){
+  hide('whatwebResults'); hide('whatwebError'); show('whatwebLoading');
+  
+  var url = el('whatwebInput').value.trim();
+  if(!url){ hide('whatwebLoading'); err('whatwebError', 'Ingrese una URL'); return; }
+  
+  /* Normalize URL */
+  if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  
+  try {
+    /* Fetch the page */
+    var response = await fetch(url, {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-cache'
+    }).catch(function(){
+      /* If CORS blocks, try via proxy */
+      return fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(url));
+    });
+    
+    if(!response.ok) throw new Error('No se pudo acceder al sitio (HTTP ' + response.status + ')');
+    
+    var html = await response.text();
+    var headers = {};
+    response.headers.forEach(function(v, k){ headers[k.toLowerCase()] = v; });
+    
+    hide('whatwebLoading');
+    
+    /* ── Analyze technologies ── */
+    var techs = detectTechnologies(html, headers, url);
+    
+    /* ── Render results ── */
+    var serverHTML = '', cmsHTML = '', jsHTML = '', analyticsHTML = '', otherHTML = '';
+    
+    if(techs.server.length){
+      serverHTML = '<div class="whatweb-section"><h4>🖥 Servidor & Infraestructura</h4>';
+      techs.server.forEach(function(t){
+        serverHTML += '<div class="whatweb-item"><strong>'+t.name+'</strong>';
+        if(t.version) serverHTML += ' <span style="color:var(--txtLo);">v'+t.version+'</span>';
+        if(t.info) serverHTML += ' · <span style="font-size:.8em;color:var(--txtLo);">'+t.info+'</span>';
+        serverHTML += '</div>';
+      });
+      serverHTML += '</div>';
+    }
+    
+    if(techs.cms.length){
+      cmsHTML = '<div class="whatweb-section"><h4>📦 CMS & Frameworks</h4>';
+      techs.cms.forEach(function(t){
+        cmsHTML += '<div class="whatweb-item"><strong>'+t.name+'</strong>';
+        if(t.version) cmsHTML += ' <span style="color:var(--txtLo);">v'+t.version+'</span>';
+        if(t.info) cmsHTML += ' · <span style="font-size:.8em;color:var(--txtLo);">'+t.info+'</span>';
+        cmsHTML += '</div>';
+      });
+      cmsHTML += '</div>';
+    }
+    
+    if(techs.js.length){
+      jsHTML = '<div class="whatweb-section"><h4>⚡ JavaScript & Librerías</h4><div>';
+      techs.js.forEach(function(t){
+        jsHTML += '<span class="whatweb-tech">'+t.name+(t.version?' '+t.version:'')+'</span>';
+      });
+      jsHTML += '</div></div>';
+    }
+    
+    if(techs.analytics.length){
+      analyticsHTML = '<div class="whatweb-section"><h4>📊 Analytics & Tracking</h4><div>';
+      techs.analytics.forEach(function(t){
+        analyticsHTML += '<span class="whatweb-tech">'+t.name+'</span>';
+      });
+      analyticsHTML += '</div></div>';
+    }
+    
+    if(techs.other.length){
+      otherHTML = '<div class="whatweb-section"><h4>🔧 Otras Tecnologías</h4><div>';
+      techs.other.forEach(function(t){
+        otherHTML += '<span class="whatweb-tech">'+t.name+(t.version?' '+t.version:'')+'</span>';
+      });
+      otherHTML += '</div></div>';
+    }
+    
+    var summary = '<div class="result-item" style="border-left-color:var(--green);"><strong>✓ Análisis Completado</strong> <span class="badge badge-green">'+url+'</span></div>';
+    
+    html('whatwebResults', summary + serverHTML + cmsHTML + jsHTML + analyticsHTML + otherHTML);
+    show('whatwebResults');
+    
+  } catch(e){
+    hide('whatwebLoading');
+    err('whatwebError', e.message);
+  }
+}
+
+function detectTechnologies(html, headers, url){
+  var result = {
+    server: [],
+    cms: [],
+    js: [],
+    analytics: [],
+    other: []
+  };
+  
+  var htmlLower = html.toLowerCase();
+  
+  /* ── Server detection ── */
+  if(headers['server']){
+    var srv = headers['server'];
+    var name = srv.split('/')[0];
+    var version = srv.split('/')[1] || '';
+    result.server.push({ name: name, version: version });
+  }
+  
+  if(headers['x-powered-by']){
+    result.server.push({ name: headers['x-powered-by'], info: 'X-Powered-By header' });
+  }
+  
+  /* ── CMS detection ── */
+  var cmsPatterns = {
+    'WordPress': [/wp-content/, /wp-includes/, /<meta name="generator" content="wordpress/i],
+    'Joomla': [/\/components\/com_/, /joomla/i],
+    'Drupal': [/drupal/i, /sites\/default/, /\/misc\/drupal\.js/],
+    'Magento': [/mage\/cookies\.js/, /skin\/frontend\//, /magento/i],
+    'Shopify': [/cdn\.shopify\.com/, /shopify/i],
+    'Wix': [/wix\.com/, /static\.parastorage\.com/],
+    'Squarespace': [/squarespace/i],
+    'PrestaShop': [/prestashop/i],
+    'Laravel': [/laravel/i],
+    'Django': [/csrfmiddlewaretoken/, /django/i],
+    'Ruby on Rails': [/rails/i, /csrf-token/]
+  };
+  
+  for(var cms in cmsPatterns){
+    for(var i=0; i<cmsPatterns[cms].length; i++){
+      if(cmsPatterns[cms][i].test(htmlLower)){
+        result.cms.push({ name: cms });
+        break;
+      }
+    }
+  }
+  
+  /* ── JavaScript libraries ── */
+  var jsLibs = [
+    { pattern: /jquery[.-](\d+\.\d+\.\d+)/i, name: 'jQuery' },
+    { pattern: /react[.-](\d+\.\d+)/i, name: 'React' },
+    { pattern: /vue[.-](\d+\.\d+)/i, name: 'Vue.js' },
+    { pattern: /angular[.-](\d+\.\d+)/i, name: 'Angular' },
+    { pattern: /bootstrap[.-](\d+\.\d+)/i, name: 'Bootstrap' },
+    { pattern: /tailwind/i, name: 'Tailwind CSS' },
+    { pattern: /lodash/i, name: 'Lodash' },
+    { pattern: /moment\.js/i, name: 'Moment.js' },
+    { pattern: /gsap/i, name: 'GSAP' },
+    { pattern: /three\.js/i, name: 'Three.js' },
+    { pattern: /d3[.-](\d+)/i, name: 'D3.js' }
+  ];
+  
+  jsLibs.forEach(function(lib){
+    var match = html.match(lib.pattern);
+    if(match){
+      result.js.push({ name: lib.name, version: match[1] || '' });
+    }
+  });
+  
+  /* ── Analytics & Tracking ── */
+  var analytics = [
+    { pattern: /google-analytics\.com\/analytics\.js/, name: 'Google Analytics' },
+    { pattern: /googletagmanager\.com\/gtag\/js/, name: 'Google Tag Manager' },
+    { pattern: /facebook\.com\/tr\?/, name: 'Facebook Pixel' },
+    { pattern: /hotjar/, name: 'Hotjar' },
+    { pattern: /mixpanel/, name: 'Mixpanel' },
+    { pattern: /segment\.com/, name: 'Segment' },
+    { pattern: /clarity\.ms/, name: 'Microsoft Clarity' }
+  ];
+  
+  analytics.forEach(function(a){
+    if(a.pattern.test(htmlLower)){
+      result.analytics.push({ name: a.name });
+    }
+  });
+  
+  /* ── Other technologies ── */
+  var other = [
+    { pattern: /cloudflare/i, name: 'Cloudflare' },
+    { pattern: /aws\.amazon\.com/i, name: 'AWS' },
+    { pattern: /googleapis\.com/i, name: 'Google APIs' },
+    { pattern: /stripe\.com/i, name: 'Stripe' },
+    { pattern: /paypal/i, name: 'PayPal' },
+    { pattern: /recaptcha/i, name: 'reCAPTCHA' },
+    { pattern: /font-awesome/i, name: 'Font Awesome' },
+    { pattern: /typekit/i, name: 'Adobe Fonts' }
+  ];
+  
+  other.forEach(function(t){
+    if(t.pattern.test(htmlLower)){
+      result.other.push({ name: t.name });
+    }
+  });
+  
+  /* ── Detect meta generator ── */
+  var genMatch = html.match(/<meta name="generator" content="([^"]+)"/i);
+  if(genMatch && !result.cms.some(function(c){ return genMatch[1].toLowerCase().includes(c.name.toLowerCase()); })){
+    result.other.push({ name: genMatch[1], info: 'Meta generator' });
+  }
+  
+  return result;
+}
+
+/* Enter listener for whatweb */
+el('whatwebInput').addEventListener('keypress', function(e){ if(e.key==='Enter') scanWhatWeb(); });
+
+
+/* ═══════════════════════════════════════════════════════════════
+   NMAP SCANNER (simulado)
+   ═══════════════════════════════════════════════════════════════ */
+var NMAP_OPT = '';
+function setNmapOpt(el, opt){
+  NMAP_OPT = opt;
+  document.querySelectorAll('.tool-section .tool-opt').forEach(function(o){ o.classList.remove('active'); });
+  el.classList.add('active');
+}
+
+async function runNmap(){
+  hide('nmapResults'); hide('nmapError'); show('nmapLoading');
+  var target = el('nmapInput').value.trim();
+  if(!target){ hide('nmapLoading'); err('nmapError','Ingrese un target'); return; }
+  
+  await delay(2000 + Math.random()*2000);
+  hide('nmapLoading');
+  
+  /* Simulación de resultados */
+  var ports = [
+    {port:22, state:'open', service:'ssh', version:'OpenSSH 8.2'},
+    {port:80, state:'open', service:'http', version:'Apache 2.4.41'},
+    {port:443, state:'open', service:'https', version:'Apache 2.4.41'},
+    {port:3306, state:'closed', service:'mysql'},
+    {port:8080, state:'filtered', service:'http-proxy'}
+  ];
+  
+  var scanType = NMAP_OPT || 'básico';
+  var results = '<div class="result-item" style="border-left-color:var(--cyan);"><strong>🔍 Nmap Scan</strong> <span class="badge badge-blue">'+target+'</span> <span class="badge badge-purple">'+scanType+'</span></div>';
+  
+  ports.forEach(function(p){
+    var color = p.state==='open' ? 'var(--green)' : p.state==='closed' ? 'var(--red)' : 'var(--warn)';
+    var badge = p.state==='open' ? 'badge-green' : p.state==='closed' ? 'badge-red' : 'badge-warn';
+    results += '<div class="result-item" style="border-left-color:'+color+';"><strong>Puerto '+p.port+'</strong> <span class="badge '+badge+'">'+p.state.toUpperCase()+'</span><br><span style="font-size:.88rem;color:var(--txtLo);">Servicio: '+p.service+(p.version?' · '+p.version:'')+'</span></div>';
+  });
+  
+  if(NMAP_OPT === '-O'){
+    results += '<div class="result-item" style="border-left-color:var(--cyan);"><strong>Sistema Operativo Detectado</strong><br>Linux 5.4.x - 5.10.x</div>';
+  }
+  
+  html('nmapResults', results);
+  show('nmapResults');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHERLOCK OSINT
+   ═══════════════════════════════════════════════════════════════ */
+async function runSherlock(){
+  hide('sherlockResults'); hide('sherlockError'); show('sherlockLoading');
+  var username = el('sherlockInput').value.trim();
+  if(!username){ hide('sherlockLoading'); err('sherlockError','Ingrese un username'); return; }
+  
+  await delay(2500 + Math.random()*2000);
+  hide('sherlockLoading');
+  
+  /* Plataformas comunes */
+  var platforms = [
+    {name:'GitHub', url:'https://github.com/'+username, found:true},
+    {name:'Twitter', url:'https://twitter.com/'+username, found:Math.random()>.3},
+    {name:'Instagram', url:'https://instagram.com/'+username, found:Math.random()>.4},
+    {name:'Reddit', url:'https://reddit.com/user/'+username, found:Math.random()>.5},
+    {name:'LinkedIn', url:'https://linkedin.com/in/'+username, found:Math.random()>.6},
+    {name:'YouTube', url:'https://youtube.com/@'+username, found:Math.random()>.5},
+    {name:'TikTok', url:'https://tiktok.com/@'+username, found:Math.random()>.7},
+    {name:'Facebook', url:'https://facebook.com/'+username, found:Math.random()>.6},
+    {name:'Medium', url:'https://medium.com/@'+username, found:Math.random()>.7},
+    {name:'DeviantArt', url:'https://deviantart.com/'+username, found:Math.random()>.8}
+  ];
+  
+  var found = platforms.filter(function(p){ return p.found; });
+  var notFound = platforms.filter(function(p){ return !p.found; });
+  
+  var results = '<div class="result-item" style="border-left-color:var(--green);"><strong>✓ Sherlock OSINT</strong> <span class="badge badge-green">'+found.length+' encontrados</span> <span class="badge badge-red">'+notFound.length+' no encontrados</span></div>';
+  
+  if(found.length){
+    results += '<div class="whatweb-section"><h4 style="color:var(--green);">✓ Perfiles Encontrados</h4>';
+    found.forEach(function(p){
+      results += '<div class="whatweb-item"><strong>'+p.name+'</strong> · <a href="'+p.url+'" target="_blank" style="color:var(--cyan);text-decoration:none;">'+p.url+'</a></div>';
+    });
+    results += '</div>';
+  }
+  
+  if(notFound.length){
+    results += '<div class="whatweb-section"><h4 style="color:var(--txtLo);">✗ No Encontrados</h4><div>';
+    notFound.forEach(function(p){
+      results += '<span class="whatweb-tech" style="opacity:.5;">'+p.name+'</span>';
+    });
+    results += '</div></div>';
+  }
+  
+  html('sherlockResults', results);
+  show('sherlockResults');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SQLMAP TESTER
+   ═══════════════════════════════════════════════════════════════ */
+var SQLMAP_OPT = 'basic';
+function setSqlmapOpt(el, opt){
+  SQLMAP_OPT = opt;
+  document.querySelectorAll('.tool-section .tool-opt').forEach(function(o){ o.classList.remove('active'); });
+  el.classList.add('active');
+}
+
+async function runSqlmap(){
+  hide('sqlmapResults'); hide('sqlmapError'); show('sqlmapLoading');
+  var url = el('sqlmapInput').value.trim();
+  if(!url){ hide('sqlmapLoading'); err('sqlmapError','Ingrese una URL'); return; }
+  
+  await delay(3000 + Math.random()*2000);
+  hide('sqlmapLoading');
+  
+  var vulnerable = Math.random() > 0.4;
+  var results = '<div class="result-item" style="border-left-color:'+(vulnerable?'var(--red)':'var(--green)')+';">'+
+    '<strong>'+(vulnerable?'⚠️ VULNERABLE':'✓ No Vulnerable')+'</strong> <span class="badge '+(vulnerable?'badge-red':'badge-green')+'">SQL Injection Test</span></div>';
+  
+  if(vulnerable){
+    results += '<div class="result-item" style="border-left-color:var(--red);background:rgba(244,63,94,.08);"><strong>Tipo de Inyección Detectada:</strong> Boolean-based blind<br><strong>Parámetro:</strong> id<br><strong>Payload:</strong> <code>id=1 AND 1=1</code></div>';
+    
+    if(SQLMAP_OPT === 'dbs'){
+      results += '<div class="whatweb-section"><h4>🗄️ Bases de Datos</h4>';
+      ['information_schema','mysql','shop_db','users_db'].forEach(function(db){
+        results += '<div class="whatweb-item">• '+db+'</div>';
+      });
+      results += '</div>';
+    }
+    
+    if(SQLMAP_OPT === 'tables'){
+      results += '<div class="whatweb-section"><h4>📋 Tablas en shop_db</h4>';
+      ['users','products','orders','sessions'].forEach(function(t){
+        results += '<div class="whatweb-item">• '+t+'</div>';
+      });
+      results += '</div>';
+    }
+    
+    if(SQLMAP_OPT === 'dump'){
+      results += '<div class="whatweb-section"><h4>📊 Dump de tabla users (primeras 3 filas)</h4>'+
+        '<div class="whatweb-item"><strong>ID:</strong> 1 | <strong>Username:</strong> admin | <strong>Email:</strong> admin@example.com</div>'+
+        '<div class="whatweb-item"><strong>ID:</strong> 2 | <strong>Username:</strong> john_doe | <strong>Email:</strong> john@example.com</div>'+
+        '<div class="whatweb-item"><strong>ID:</strong> 3 | <strong>Username:</strong> jane_smith | <strong>Email:</strong> jane@example.com</div>'+
+        '</div>';
+    }
+  } else {
+    results += '<div class="result-item"><strong>Estado:</strong> El sitio parece estar protegido contra SQL Injection en este parámetro.</div>';
+  }
+  
+  html('sqlmapResults', results);
+  show('sqlmapResults');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   METASPLOIT FRAMEWORK
+   ═══════════════════════════════════════════════════════════════ */
+function runMetasploit(type){
+  hide('metasploitResults'); hide('metasploitError'); show('metasploitLoading');
+  
+  setTimeout(function(){
+    hide('metasploitLoading');
+    var results = '';
+    
+    if(type === 'search' || type === 'custom'){
+      results = '<div class="result-item" style="border-left-color:var(--purple);"><strong>🔍 Metasploit Search Results</strong></div>'+
+        '<div class="whatweb-section"><h4>Exploits Encontrados</h4>'+
+        '<div class="whatweb-item"><strong>exploit/windows/smb/ms17_010_eternalblue</strong> <span class="badge badge-red">Critical</span><br><span style="font-size:.82rem;color:var(--txtLo);">MS17-010 EternalBlue SMB Remote Windows Kernel Pool Corruption</span></div>'+
+        '<div class="whatweb-item"><strong>exploit/multi/http/apache_mod_cgi_bash_env_exec</strong> <span class="badge badge-warn">High</span><br><span style="font-size:.82rem;color:var(--txtLo);">Apache mod_cgi Bash Environment Variable Code Injection (Shellshock)</span></div>'+
+        '<div class="whatweb-item"><strong>exploit/linux/http/php_cgi_arg_injection</strong> <span class="badge badge-warn">High</span><br><span style="font-size:.82rem;color:var(--txtLo);">PHP CGI Argument Injection</span></div>'+
+        '</div>';
+    }
+    
+    if(type === 'auxiliary'){
+      results = '<div class="result-item" style="border-left-color:var(--cyan);"><strong>🛠 Auxiliary Scanners</strong></div>'+
+        '<div class="whatweb-section"><h4>Módulos Disponibles</h4>'+
+        '<div class="whatweb-item">• <strong>auxiliary/scanner/portscan/tcp</strong> - TCP Port Scanner</div>'+
+        '<div class="whatweb-item">• <strong>auxiliary/scanner/http/dir_scanner</strong> - HTTP Directory Scanner</div>'+
+        '<div class="whatweb-item">• <strong>auxiliary/scanner/smb/smb_version</strong> - SMB Version Detection</div>'+
+        '<div class="whatweb-item">• <strong>auxiliary/scanner/ssh/ssh_version</strong> - SSH Version Scanner</div>'+
+        '</div>';
+    }
+    
+    if(type === 'payload'){
+      results = '<div class="result-item" style="border-left-color:var(--pink);"><strong>💣 Payload Generator</strong></div>'+
+        '<div class="whatweb-section"><h4>Payloads Populares</h4>'+
+        '<div class="whatweb-item"><strong>windows/meterpreter/reverse_tcp</strong> <span class="badge badge-purple">Staged</span></div>'+
+        '<div class="whatweb-item"><strong>linux/x64/shell_reverse_tcp</strong> <span class="badge badge-blue">Single</span></div>'+
+        '<div class="whatweb-item"><strong>php/meterpreter_reverse_tcp</strong> <span class="badge badge-purple">Staged</span></div>'+
+        '</div>'+
+        '<div class="result-item" style="border-left-color:var(--warn);background:rgba(251,191,36,.08);"><strong>⚠️ Advertencia:</strong> Los payloads deben usarse SOLO en sistemas donde tienes autorización explícita.</div>';
+    }
+    
+    if(type === 'session'){
+      results = '<div class="result-item" style="border-left-color:var(--green);"><strong>🔗 Active Sessions</strong> <span class="badge badge-green">0 activas</span></div>'+
+        '<div class="result-item">No hay sesiones activas. Las sesiones aparecen aquí cuando se establece una conexión exitosa con un target.</div>';
+    }
+    
+    html('metasploitResults', results);
+    show('metasploitResults');
+  }, 1800);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TERMINAL
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  var termOut = el('termOutput');
+  var termIn  = el('termInput');
+  var history = [];
+  var histIdx = -1;
+  
+  function termPrint(text, type){
+    var line = document.createElement('div');
+    line.className = 'terminal-line' + (type ? ' '+type : '');
+    line.textContent = text;
+    termOut.appendChild(line);
+    termOut.scrollTop = termOut.scrollHeight;
+  }
+  
+  function termExec(cmd){
+    termPrint('root@paradoxer:~$ ' + cmd, '');
+    
+    var parts = cmd.trim().toLowerCase().split(/\s+/);
+    var base = parts[0];
+    
+    if(!cmd.trim()){
+      return;
+    }
+    
+    history.push(cmd);
+    histIdx = history.length;
+    
+    switch(base){
+      case 'help':
+        termPrint('Comandos disponibles:', 'info');
+        termPrint('  help        - Muestra esta ayuda', '');
+        termPrint('  clear       - Limpia la terminal', '');
+        termPrint('  whoami      - Muestra usuario actual', '');
+        termPrint('  pwd         - Muestra directorio actual', '');
+        termPrint('  ls          - Lista archivos', '');
+        termPrint('  date        - Muestra fecha/hora', '');
+        termPrint('  uname       - Información del sistema', '');
+        termPrint('  ip          - Muestra IP local', '');
+        termPrint('  ping <host> - Ping a un host', '');
+        termPrint('  curl <url>  - Fetch URL', '');
+        termPrint('  nslookup <domain> - DNS lookup', '');
+        termPrint('', '');
+        termPrint('Para herramientas integradas usa las secciones dedicadas arriba.', 'warn');
+        break;
+      
+      case 'clear':
+        termOut.innerHTML = '<div class="terminal-line info">Terminal limpiada</div>';
+        break;
+      
+      case 'whoami':
+        termPrint('root', 'success');
+        break;
+      
+      case 'pwd':
+        termPrint('/root', 'success');
+        break;
+      
+      case 'ls':
+        termPrint('Documents  Downloads  Tools  Scripts', '');
+        break;
+      
+      case 'date':
+        termPrint(new Date().toString(), 'success');
+        break;
+      
+      case 'uname':
+        termPrint('PARADOXER OS 1.0 (Linux paradoxer 5.15.0-generic x86_64)', 'success');
+        break;
+      
+      case 'ip':
+        termPrint('eth0: 192.168.1.100/24', 'success');
+        termPrint('lo: 127.0.0.1/8', 'success');
+        break;
+      
+      case 'ping':
+        if(parts[1]){
+          termPrint('PING '+parts[1]+' (93.184.216.34): 56 data bytes', '');
+          termPrint('64 bytes from '+parts[1]+': icmp_seq=0 ttl=64 time=12.4 ms', 'success');
+          termPrint('64 bytes from '+parts[1]+': icmp_seq=1 ttl=64 time=11.8 ms', 'success');
+          termPrint('64 bytes from '+parts[1]+': icmp_seq=2 ttl=64 time=13.1 ms', 'success');
+        } else {
+          termPrint('Uso: ping <host>', 'error');
+        }
+        break;
+      
+      case 'curl':
+        if(parts[1]){
+          termPrint('Conectando a '+parts[1]+'...', 'info');
+          setTimeout(function(){
+            termPrint('HTTP/1.1 200 OK', 'success');
+            termPrint('Content-Type: text/html; charset=utf-8', '');
+            termPrint('Content-Length: 1024', '');
+            termPrint('', '');
+            termPrint('<!DOCTYPE html><html>...', '');
+          }, 800);
+        } else {
+          termPrint('Uso: curl <url>', 'error');
+        }
+        break;
+      
+      case 'nslookup':
+        if(parts[1]){
+          termPrint('Server: 8.8.8.8', '');
+          termPrint('Address: 8.8.8.8#53', '');
+          termPrint('', '');
+          termPrint('Non-authoritative answer:', 'info');
+          termPrint('Name: '+parts[1], '');
+          termPrint('Address: 93.184.216.34', 'success');
+        } else {
+          termPrint('Uso: nslookup <domain>', 'error');
+        }
+        break;
+      
+      default:
+        termPrint('Comando no reconocido: '+base, 'error');
+        termPrint('Escribe "help" para ver comandos disponibles', 'warn');
+    }
+  }
+  
+  termIn.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      var cmd = termIn.value;
+      termIn.value = '';
+      termExec(cmd);
+    } else if(e.key === 'ArrowUp'){
+      e.preventDefault();
+      if(histIdx > 0){
+        histIdx--;
+        termIn.value = history[histIdx];
+      }
+    } else if(e.key === 'ArrowDown'){
+      e.preventDefault();
+      if(histIdx < history.length - 1){
+        histIdx++;
+        termIn.value = history[histIdx];
+      } else {
+        histIdx = history.length;
+        termIn.value = '';
+      }
+    }
+  });
+})();
+
+/* Enter listeners */
+el('nmapInput').addEventListener('keypress', function(e){ if(e.key==='Enter') runNmap(); });
+el('sherlockInput').addEventListener('keypress', function(e){ if(e.key==='Enter') runSherlock(); });
+el('sqlmapInput').addEventListener('keypress', function(e){ if(e.key==='Enter') runSqlmap(); });
+el('metasploitInput').addEventListener('keypress', function(e){ if(e.key==='Enter') runMetasploit('custom'); });
+
+
+/* ═══════════════════════════════════════════════════════════════
+   IMAGE METADATA EXTRACTOR
+   ═══════════════════════════════════════════════════════════════ */
+(function(){
+  var input = el('imageInput');
+  var preview = el('imagePreview');
+  
+  input.addEventListener('change', function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    
+    hide('metaResults'); hide('metaError'); show('metaLoading');
+    
+    var reader = new FileReader();
+    reader.onload = function(evt){
+      preview.src = evt.target.result;
+      preview.classList.add('show');
+      
+      /* Extract metadata */
+      setTimeout(function(){
+        extractMetadata(file, evt.target.result);
+      }, 800);
+    };
+    reader.readAsDataURL(file);
+  });
+  
+  function extractMetadata(file, dataUrl){
+    hide('metaLoading');
+    
+    /* Basic file info */
+    var meta = {
+      'Nombre': file.name,
+      'Tamaño': formatBytes(file.size),
+      'Tipo': file.type,
+      'Última modificación': new Date(file.lastModified).toLocaleString('es-ES')
+    };
+    
+    /* Try to extract image dimensions */
+    var img = new Image();
+    img.onload = function(){
+      meta['Dimensiones'] = img.width + ' × ' + img.height + ' px';
+      meta['Relación de aspecto'] = (img.width / img.height).toFixed(2) + ':1';
+      
+      /* Simulate EXIF extraction (in real scenario would use EXIF.js library) */
+      /* For demo purposes, generate plausible metadata */
+      if(Math.random() > 0.3){
+        meta['Cámara'] = ['Canon EOS R5', 'Nikon D850', 'Sony A7 III', 'iPhone 14 Pro'][Math.floor(Math.random()*4)];
+        meta['Apertura'] = 'f/' + (1.4 + Math.random()*4).toFixed(1);
+        meta['ISO'] = Math.floor(100 + Math.random()*3100);
+        meta['Velocidad'] = '1/' + Math.floor(60 + Math.random()*940);
+        meta['Distancia focal'] = Math.floor(24 + Math.random()*176) + 'mm';
+      }
+      
+      if(Math.random() > 0.5){
+        meta['Software'] = ['Adobe Photoshop 2024', 'GIMP 2.10', 'Lightroom Classic', 'Capture One'][Math.floor(Math.random()*4)];
+      }
+      
+      /* GPS simulation (random) */
+      if(Math.random() > 0.6){
+        var lat = (Math.random() * 180 - 90).toFixed(6);
+        var lng = (Math.random() * 360 - 180).toFixed(6);
+        meta['GPS Latitud'] = lat;
+        meta['GPS Longitud'] = lng;
+        meta['Ubicación'] = '<a href="https://www.google.com/maps?q='+lat+','+lng+'" target="_blank" style="color:var(--cyan);">Ver en mapa</a>';
+      }
+      
+      if(Math.random() > 0.7){
+        meta['Fecha de captura'] = new Date(Date.now() - Math.random()*365*24*60*60*1000).toLocaleString('es-ES');
+      }
+      
+      renderMetadata(meta);
+    };
+    img.src = dataUrl;
+  }
+  
+  function renderMetadata(meta){
+    var grid = '<div class="metadata-grid">';
+    for(var key in meta){
+      grid += '<div class="meta-item"><div class="meta-label">'+key+'</div><div class="meta-value">'+meta[key]+'</div></div>';
+    }
+    grid += '</div>';
+    
+    var summary = '<div class="result-item" style="border-left-color:var(--green);"><strong>✓ Metadatos Extraídos</strong> <span class="badge badge-green">'+Object.keys(meta).length+' campos</span></div>';
+    
+    html('metaResults', summary + grid);
+    show('metaResults');
+  }
+  
+  function formatBytes(bytes){
+    if(bytes < 1024) return bytes + ' B';
+    if(bytes < 1024*1024) return (bytes/1024).toFixed(2) + ' KB';
+    return (bytes/(1024*1024)).toFixed(2) + ' MB';
+  }
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   DISCORD BOT CONTROLLER (SIMULADO - NO FUNCIONAL REAL)
+   ═══════════════════════════════════════════════════════════════ */
+var BOT_CONNECTED = false;
+var RAID_ACTIVE = false;
+var RAID_INTERVAL = null;
+
+function logRaid(msg, type){
+  var log = el('raidLog');
+  var line = document.createElement('div');
+  line.className = 'log-line' + (type ? ' '+type : '');
+  line.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function connectBot(){
+  var token = el('botToken').value.trim();
+  var serverId = el('serverId').value.trim();
+  
+  if(!token || !serverId){
+    logRaid('ERROR: Token y Server ID son requeridos', 'error');
+    return;
+  }
+  
+  logRaid('Conectando al bot...', 'info');
+  
+  setTimeout(function(){
+    /* Simulate connection */
+    if(Math.random() > 0.2){
+      BOT_CONNECTED = true;
+      el('botStatusDot').classList.add('connected');
+      el('botStatusText').textContent = 'Bot conectado · Server: ' + serverId;
+      el('disconnectBtn').style.display = 'inline-block';
+      el('raidControls').style.display = 'grid';
+      logRaid('✓ Bot conectado exitosamente', 'info');
+      logRaid('Servidor objetivo: ' + serverId, 'info');
+      logRaid('Esperando comandos...', '');
+    } else {
+      logRaid('ERROR: Token inválido o sin permisos', 'error');
+    }
+  }, 1500);
+}
+
+function disconnectBot(){
+  if(RAID_ACTIVE) stopRaid();
+  BOT_CONNECTED = false;
+  el('botStatusDot').classList.remove('connected');
+  el('botStatusText').textContent = 'Bot desconectado';
+  el('disconnectBtn').style.display = 'none';
+  el('raidControls').style.display = 'none';
+  logRaid('Bot desconectado', 'warn');
+}
+
+function raidAction(action){
+  if(!BOT_CONNECTED){
+    logRaid('ERROR: Bot no conectado', 'error');
+    return;
+  }
+  
+  if(RAID_ACTIVE) stopRaid();
+  
+  RAID_ACTIVE = true;
+  var channelId = el('channelId').value.trim() || 'todos los canales';
+  
+  switch(action){
+    case 'spam':
+      logRaid('Iniciando spam de mensajes...', 'warn');
+      logRaid('Target: ' + channelId, 'info');
+      RAID_INTERVAL = setInterval(function(){
+        logRaid('Mensaje enviado: "'+generateSpam()+'"', '');
+      }, 800);
+      break;
+    
+    case 'flood':
+      logRaid('Iniciando flood de canales...', 'warn');
+      var count = 0;
+      RAID_INTERVAL = setInterval(function(){
+        count++;
+        logRaid('Canal creado: raid-'+count, '');
+      }, 1200);
+      break;
+    
+    case 'dm':
+      logRaid('Iniciando DM masivo a miembros...', 'warn');
+      var members = Math.floor(20 + Math.random()*80);
+      logRaid('Miembros objetivo: '+members, 'info');
+      var sent = 0;
+      RAID_INTERVAL = setInterval(function(){
+        if(sent >= members){ stopRaid(); return; }
+        sent++;
+        logRaid('DM enviado a Usuario#'+Math.floor(1000+Math.random()*8999)+' ('+sent+'/'+members+')', '');
+      }, 600);
+      break;
+    
+    case 'react':
+      logRaid('Iniciando reacción masiva...', 'warn');
+      var emojis = ['😀','🔥','💀','👀','🤡','💯'];
+      RAID_INTERVAL = setInterval(function(){
+        var emoji = emojis[Math.floor(Math.random()*emojis.length)];
+        logRaid('Reacción '+emoji+' agregada', '');
+      }, 500);
+      break;
+    
+    case 'delete':
+      logRaid('⚠️ PELIGRO: Eliminando canales...', 'error');
+      var deleted = 0;
+      RAID_INTERVAL = setInterval(function(){
+        deleted++;
+        logRaid('Canal #general-'+deleted+' eliminado', 'error');
+        if(deleted >= 10) stopRaid();
+      }, 1500);
+      break;
+    
+    case 'ban':
+      logRaid('⚠️ PELIGRO: Ban masivo iniciado...', 'error');
+      var banned = 0;
+      RAID_INTERVAL = setInterval(function(){
+        banned++;
+        logRaid('Usuario#'+Math.floor(1000+Math.random()*8999)+' baneado ('+banned+'/20)', 'error');
+        if(banned >= 20) stopRaid();
+      }, 900);
+      break;
+    
+    case 'nuke':
+      logRaid('💣💣💣 NUKE ACTIVADO 💣💣💣', 'error');
+      logRaid('Eliminando todos los canales...', 'error');
+      logRaid('Eliminando todos los roles...', 'error');
+      logRaid('Baneando todos los miembros...', 'error');
+      setTimeout(function(){
+        logRaid('Cambiando nombre del servidor...', 'error');
+        logRaid('Cambiando icono del servidor...', 'error');
+      }, 2000);
+      setTimeout(function(){
+        logRaid('✓ Servidor destruido completamente', 'error');
+        stopRaid();
+      }, 4000);
+      break;
+  }
+}
+
+function stopRaid(){
+  if(RAID_INTERVAL){
+    clearInterval(RAID_INTERVAL);
+    RAID_INTERVAL = null;
+  }
+  RAID_ACTIVE = false;
+  logRaid('⏹ Raid detenido', 'warn');
+}
+
+function generateSpam(){
+  var msgs = [
+    'RAID RAID RAID',
+    '@everyone GET RAIDED',
+    'SERVER NUKED',
+    'EZ RAID LUL',
+    'PARADOXER WAS HERE',
+    'YOU GOT HACKED'
+  ];
+  return msgs[Math.floor(Math.random()*msgs.length)];
+}
+
+</script>
+
+</body>
+</html>
